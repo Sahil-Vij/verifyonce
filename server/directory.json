@@ -1,0 +1,10 @@
+{
+  "participants": [
+    { "id": "cm", "roleId": "cm", "path": "/cm", "kind": "cm", "name": "verifyonce consent manager" },
+    { "id": "src:income-tax", "roleId": "src_income_tax", "path": "/sources/income-tax", "kind": "source", "name": "Income Tax Department (simulated)" },
+    { "id": "src:address-registry", "roleId": "src_address", "path": "/sources/address-registry", "kind": "source", "name": "Address Registry (simulated)" },
+    { "id": "src:bank", "roleId": "src_bank", "path": "/sources/bank", "kind": "source", "name": "Bank (simulated)" },
+    { "id": "org:housing-scheme", "roleId": "org_housing", "path": "/orgs/housing-scheme", "kind": "org", "name": "State Housing Scheme (simulated)", "purposes": ["BENEFIT_ELIGIBILITY"], "webhookPath": "/events" },
+    { "id": "org:quicklend", "roleId": "org_quicklend", "path": "/orgs/quicklend", "kind": "org", "name": "QuickLend (simulated)", "purposes": ["LOAN_UNDERWRITING"], "webhookPath": "/events" }
+  ]
+}

@@ -1,9 +1,12 @@
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { bootstrapRoles, createRolePools, migrateAll } from "./platform/db.ts";
+import { loadDirectory } from "./platform/directory.ts";
+import { loadSigningKeys } from "./platform/keys.ts";
 import { createPool } from "./platform/pool.ts";
 
 const config = loadConfig();
+const keys = await loadSigningKeys(process.env);
 
 // Migrate on start-up: the free hosts this targets have no separate release step.
 const admin = createPool(config.databaseUrl);
@@ -12,7 +15,8 @@ await migrateAll(admin, config.schemaPrefix);
 await admin.end();
 
 const pools = createRolePools(config.databaseUrl, config.schemaPrefix);
-const server = createApp({ pools }).listen(config.port, () => {
+const directory = loadDirectory(config.publicUrl);
+const server = createApp({ pools, directory, keys }).listen(config.port, () => {
   console.log(`verifyonce listening on http://localhost:${config.port}`);
 });
 
