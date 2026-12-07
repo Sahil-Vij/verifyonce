@@ -11,10 +11,12 @@
     "start": "node --env-file-if-exists=../.env src/index.ts",
     "test": "node --env-file-if-exists=../.env --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "typecheck": "tsc",
-    "migrate": "node --env-file-if-exists=../.env src/platform/migrate-cli.ts"
+    "migrate": "node --env-file-if-exists=../.env src/platform/migrate-cli.ts",
+    "keys": "node src/platform/keys-cli.ts"
   },
   "dependencies": {
     "express": "^5.3.0",
+    "jose": "^6.3.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {

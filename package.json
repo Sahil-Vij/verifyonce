@@ -12,6 +12,7 @@
     "dev": "npm run dev -w server",
     "dev:web": "npm run dev -w web",
     "migrate": "npm run migrate -w server",
+    "keys": "npm run keys -w server",
     "build": "npm run build -w web",
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces"

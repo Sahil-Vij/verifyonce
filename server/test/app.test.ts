@@ -1,34 +1,32 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
-import { createApp } from "../src/app.ts";
-import { createTestEnv, skipWithoutDb, type TestEnv } from "./db.ts";
+import { skipWithoutDb } from "./db.ts";
+import { startTestApp, type TestApp } from "./harness.ts";
 
 describe("app", { skip: skipWithoutDb }, () => {
-  let env: TestEnv;
-  let server: Server;
-  let url: string;
+  let app: TestApp;
   before(async () => {
-    env = await createTestEnv();
-    server = createApp({ pools: env.pools }).listen(0);
-    await new Promise((resolve) => server.once("listening", resolve));
-    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    app = await startTestApp();
   });
   after(async () => {
-    server?.close();
-    await env?.drop();
+    await app?.close();
   });
 
   test("health check answers", async () => {
-    const res = await fetch(`${url}/api/health`);
+    const res = await fetch(`${app.url}/api/health`);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { status: "ok" });
   });
 
   test("unknown routes are a JSON 404", async () => {
-    const res = await fetch(`${url}/nope`);
+    const res = await fetch(`${app.url}/nope`);
     assert.equal(res.status, 404);
     assert.deepEqual(await res.json(), { error: "not_found" });
+  });
+
+  test("malformed JSON is a 400", async () => {
+    const res = await fetch(`${app.url}/api/health`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { error: "invalid_json" });
   });
 });
