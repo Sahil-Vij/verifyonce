@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: verifyonce
+          POSTGRES_PASSWORD: verifyonce
+          POSTGRES_DB: verifyonce
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U verifyonce"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://verifyonce:verifyonce@localhost:5432/verifyonce
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Twice: the second run must find nothing to do.
+      - run: npm run migrate && npm run migrate
+      - run: npm test
+      - run: npm run build
