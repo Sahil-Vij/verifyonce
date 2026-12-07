@@ -1,0 +1,7 @@
+# verifyonce
+
+Prove facts about yourself once, at the source, then decide exactly who gets to see them, for how long, and take it back whenever you want.
+
+A consent layer modelled on India's Account Aggregator framework and built for Y Combinator's [Plaid for Government Benefits](https://www.ycombinator.com/rfs) request. All data sources are simulated.
+
+Work in progress. The design is in [docs/design.md](docs/design.md).
