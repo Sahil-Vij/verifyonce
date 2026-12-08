@@ -4,6 +4,7 @@ import { createApp, type AppOptions } from "../src/app.ts";
 import { loadDirectory, type Directory } from "../src/platform/directory.ts";
 import { generateSigningKeys, loadSigningKeys, type SigningKeys } from "../src/platform/keys.ts";
 import { createSender, type Sender } from "../src/platform/signing.ts";
+import { seedSource } from "../src/sources/seed/people.ts";
 import { createTestEnv, type TestEnv } from "./db.ts";
 
 export type TestApp = {
@@ -20,6 +21,7 @@ export type TestApp = {
 /** The whole app on a random port, with fresh schemas and fresh keys, reached over real HTTP. */
 export async function startTestApp(extend?: AppOptions["extend"]): Promise<TestApp> {
   const env = await createTestEnv();
+  for (const roleId of ["src_income_tax", "src_address", "src_bank"] as const) await seedSource(env.pools[roleId], roleId);
   const keys = await loadSigningKeys(await generateSigningKeys());
   const server: Server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -27,7 +29,7 @@ export async function startTestApp(extend?: AppOptions["extend"]): Promise<TestA
   const directory = loadDirectory(url);
   const clock: TestApp["clock"] = { now: null };
   const now = () => clock.now ?? Date.now();
-  server.on("request", createApp({ pools: env.pools, directory, keys, now, extend }));
+  server.on("request", createApp({ pools: env.pools, directory, keys, now, extend, testPersonHeader: true }));
   return {
     url,
     env,
