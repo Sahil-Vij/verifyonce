@@ -2,6 +2,7 @@ import express, { type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import { createAuth } from "../platform/auth/routes.ts";
 import type { Participant } from "../platform/directory.ts";
+import { createOrgRequestsRouter } from "./requests.ts";
 import { DEMO_STAFF, DEMO_STAFF_PASSWORD } from "./staff.ts";
 
 /** One organisation's portal API. The same engine serves every org in the directory. */
@@ -22,5 +23,6 @@ export function createOrgRouter(deps: AppDeps, org: Participant): Router {
   });
   router.use("/api/auth", auth.router);
   router.get("/api/me", auth.requireAuth, auth.me);
+  router.use("/api/requests", createOrgRequestsRouter(deps, org, auth.requireAuth));
   return router;
 }

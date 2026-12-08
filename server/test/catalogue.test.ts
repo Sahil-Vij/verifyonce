@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CATALOGUE } from "../src/sources/catalogue.ts";
+import { CATALOGUE } from "../src/platform/catalogue.ts";
 
 test("catalogue matches the design", () => {
   assert.deepEqual(CATALOGUE, {

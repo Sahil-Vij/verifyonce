@@ -1,7 +1,7 @@
 import express, { type RequestHandler, type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import type { Participant } from "../platform/directory.ts";
-import { CATALOGUE } from "./catalogue.ts";
+import { CATALOGUE } from "../platform/catalogue.ts";
 import { confirmLink, revokeLink, SourceError, startLink } from "./engine.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
