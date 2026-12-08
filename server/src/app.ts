@@ -1,9 +1,11 @@
-import express, { type ErrorRequestHandler, type RequestHandler, type Router } from "express";
+import express, { type ErrorRequestHandler, type Router } from "express";
 import type pg from "pg";
 import type { Directory } from "./platform/directory.ts";
 import { jwks, type SigningKeys } from "./platform/keys.ts";
 import type { RoleId } from "./platform/roles.ts";
 import { createLinksRouter } from "./cm/links.ts";
+import { createOrgRouter } from "./orgs/routes.ts";
+import { createAuth } from "./platform/auth/routes.ts";
 import { createSourceRouter } from "./sources/routes.ts";
 import { createSender, createVerifier, type RequireSigned, type Sender } from "./platform/signing.ts";
 
@@ -14,23 +16,22 @@ export type AppDeps = {
   now: () => number;
   requireSigned: RequireSigned;
   send: Sender;
+  auth: AuthConfig;
 };
+
+export type AuthConfig = { jwtSecret: string; secureCookies: boolean };
 
 export type AppOptions = {
   pools: Record<RoleId, pg.Pool>;
   directory: Directory;
   keys: SigningKeys;
   now?: () => number;
-  /**
-   * Tests only, until person sign-in lands: take the person's id from an `x-test-person` header.
-   * Off by default, so it can't be switched on by an environment variable in production.
-   */
-  testPersonHeader?: boolean;
+  auth: AuthConfig;
   /** Tests add routes here; they're mounted before the 404 handler. */
   extend?: (router: Router, deps: AppDeps) => void;
 };
 
-export function createApp({ pools, directory, keys, now = Date.now, extend, testPersonHeader = false }: AppOptions) {
+export function createApp({ pools, directory, keys, auth, now = Date.now, extend }: AppOptions) {
   const deps: AppDeps = {
     pools,
     directory,
@@ -38,6 +39,7 @@ export function createApp({ pools, directory, keys, now = Date.now, extend, test
     now,
     requireSigned: createVerifier({ directory, pools, now }),
     send: createSender(directory, keys),
+    auth,
   };
 
   const app = express();
@@ -67,13 +69,21 @@ export function createApp({ pools, directory, keys, now = Date.now, extend, test
     if (participant.kind === "source") app.use(participant.path, createSourceRouter(deps, participant));
   }
 
-  const identifyPerson: RequestHandler = (req, res, next) => {
-    const id = testPersonHeader ? req.get("x-test-person") : undefined;
-    if (!id || !/^\d{1,18}$/.test(id)) return void res.status(401).json({ error: "unauthenticated" });
-    res.locals.personId = id;
-    next();
-  };
-  app.use("/cm/api/links", createLinksRouter(deps, identifyPerson));
+  // People sign in at the consent manager; each org has its own staff sign-in.
+  const personAuth = createAuth({
+    pool: pools.cm,
+    ...auth,
+    table: "people",
+    cookieName: "vo_cm_refresh",
+    cookiePath: "/cm/api/auth",
+    audience: "cm",
+  });
+  app.use("/cm/api/auth", personAuth.router);
+  app.get("/cm/api/me", personAuth.requireAuth, personAuth.me);
+  app.use("/cm/api/links", createLinksRouter(deps, personAuth.requireAuth));
+  for (const participant of directory.participants) {
+    if (participant.kind === "org") app.use(participant.path, createOrgRouter(deps, participant));
+  }
 
   if (extend) {
     const router = express.Router();
