@@ -1,8 +1,10 @@
-import express, { type ErrorRequestHandler, type Router } from "express";
+import express, { type ErrorRequestHandler, type RequestHandler, type Router } from "express";
 import type pg from "pg";
 import type { Directory } from "./platform/directory.ts";
 import { jwks, type SigningKeys } from "./platform/keys.ts";
 import type { RoleId } from "./platform/roles.ts";
+import { createLinksRouter } from "./cm/links.ts";
+import { createSourceRouter } from "./sources/routes.ts";
 import { createSender, createVerifier, type RequireSigned, type Sender } from "./platform/signing.ts";
 
 export type AppDeps = {
@@ -19,11 +21,16 @@ export type AppOptions = {
   directory: Directory;
   keys: SigningKeys;
   now?: () => number;
+  /**
+   * Tests only, until person sign-in lands: take the person's id from an `x-test-person` header.
+   * Off by default, so it can't be switched on by an environment variable in production.
+   */
+  testPersonHeader?: boolean;
   /** Tests add routes here; they're mounted before the 404 handler. */
   extend?: (router: Router, deps: AppDeps) => void;
 };
 
-export function createApp({ pools, directory, keys, now = Date.now, extend }: AppOptions) {
+export function createApp({ pools, directory, keys, now = Date.now, extend, testPersonHeader = false }: AppOptions) {
   const deps: AppDeps = {
     pools,
     directory,
@@ -55,6 +62,18 @@ export function createApp({ pools, directory, keys, now = Date.now, extend }: Ap
       res.set("cache-control", "public, max-age=300").json(jwks(keys[participant.roleId]));
     });
   }
+
+  for (const participant of directory.participants) {
+    if (participant.kind === "source") app.use(participant.path, createSourceRouter(deps, participant));
+  }
+
+  const identifyPerson: RequestHandler = (req, res, next) => {
+    const id = testPersonHeader ? req.get("x-test-person") : undefined;
+    if (!id || !/^\d{1,18}$/.test(id)) return void res.status(401).json({ error: "unauthenticated" });
+    res.locals.personId = id;
+    next();
+  };
+  app.use("/cm/api/links", createLinksRouter(deps, identifyPerson));
 
   if (extend) {
     const router = express.Router();
