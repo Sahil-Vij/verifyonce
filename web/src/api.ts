@@ -77,3 +77,45 @@ export const SOURCES = [
   { id: "src:address-registry", slug: "address-registry", name: "Address Registry", gives: "Address and identity", example: "ADDR-0001" },
   { id: "src:bank", slug: "bank", name: "Bank", gives: "Balance and transactions", example: "ACCT-90000001" },
 ] as const;
+
+/** One client per org portal, each with its own staff sign-in. */
+const orgClients = new Map<string, ApiClient>();
+export function orgApi(slug: string): ApiClient {
+  let client = orgClients.get(slug);
+  if (!client) {
+    client = createApi(`/orgs/${slug}/api`);
+    orgClients.set(slug, client);
+  }
+  return client;
+}
+
+export const ORGS = [
+  { slug: "housing-scheme", name: "State Housing Scheme" },
+  { slug: "quicklend", name: "QuickLend" },
+] as const;
+
+export type RequestSummary = {
+  id: string;
+  orgId: string;
+  orgName: string;
+  purpose: { code: string; text: string };
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  createdAt: string;
+};
+
+export type RequestDetail = RequestSummary & {
+  fetchType: "ONETIME" | "ON_DEMAND";
+  maxFetches: number;
+  durationDays: number;
+  dataLifeDays: number;
+  dataRange: { from: string; to: string } | null;
+  consentId: string | null;
+  items: Array<{
+    factType: string;
+    label: string;
+    required: boolean;
+    fields: Array<{ name: string; label: string }>;
+    availableFrom: string[];
+    sources: Array<{ linkId: string; sourceId: string; sourceName: string; hint: string }>;
+  }>;
+};

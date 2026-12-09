@@ -3,10 +3,11 @@ import { Landing } from "./Landing.tsx";
 import { Home } from "./routes/person/Home.tsx";
 import { LinkSource } from "./routes/person/LinkSource.tsx";
 import { PersonApp } from "./routes/person/PersonApp.tsx";
-
-function OrgPortalSoon() {
-  return <p className="p-8 text-fog">The organisation portals arrive in a later step.</p>;
-}
+import { ConsentScreen } from "./routes/person/ConsentScreen.tsx";
+import { Inbox } from "./routes/person/Inbox.tsx";
+import { NewRequest } from "./routes/org/NewRequest.tsx";
+import { OrgShell } from "./routes/org/OrgShell.tsx";
+import { OrgRequests } from "./routes/org/Requests.tsx";
 
 export function AppRoutes() {
   return (
@@ -15,8 +16,13 @@ export function AppRoutes() {
       <Route path="/app" element={<PersonApp />}>
         <Route index element={<Home />} />
         <Route path="link" element={<LinkSource />} />
+        <Route path="requests" element={<Inbox />} />
+        <Route path="requests/:id" element={<ConsentScreen />} />
       </Route>
-      <Route path="/org/:orgId/*" element={<OrgPortalSoon />} />
+      <Route path="/org/:orgId" element={<OrgShell />}>
+        <Route index element={<OrgRequests />} />
+        <Route path="new" element={<NewRequest />} />
+      </Route>
       <Route path="*" element={<p className="p-8 text-fog">Nothing here.</p>} />
     </Routes>
   );

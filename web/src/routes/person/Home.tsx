@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router";
-import { personApi, type Link } from "../../api.ts";
+import { personApi, type Link, type RequestSummary } from "../../api.ts";
+import { RequestRow } from "./Inbox.tsx";
 import { Card, ErrorNote } from "../../ui/Card.tsx";
 import { Simulated } from "../../ui/Simulated.tsx";
 
 export function Home() {
   const [links, setLinks] = useState<Link[] | null>(null);
-  const [pending, setPending] = useState(0);
+  const [pending, setPending] = useState<RequestSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -19,11 +20,10 @@ export function Home() {
 
   useEffect(() => {
     void load();
-    // Requests arrive in a later step of the flow; until the route exists this quietly shows none.
     personApi
-      .api<{ requests: unknown[] }>("/requests?status=pending")
-      .then((r) => setPending(r.requests.length))
-      .catch(() => setPending(0));
+      .api<{ requests: RequestSummary[] }>("/requests?status=pending")
+      .then((r) => setPending(r.requests))
+      .catch(() => setPending([]));
   }, []);
 
   async function unlink(link: Link) {
@@ -40,14 +40,25 @@ export function Home() {
       <Card
         title="Requests"
         aside={
-          pending > 0 ? (
-            <span className="rounded-full bg-accent px-2.5 py-0.5 text-sm font-semibold text-ink">{pending} pending</span>
-          ) : null
+          <div className="flex items-center gap-3">
+            {pending.length > 0 && <span className="rounded-full bg-accent px-2.5 py-0.5 text-sm font-semibold text-ink">{pending.length} pending</span>}
+            <RouterLink to="/app/requests" className="text-sm font-medium text-accent hover:underline">
+              See all
+            </RouterLink>
+          </div>
         }
       >
-        <p className="text-sm text-fog">
-          {pending > 0 ? "Organisations are waiting for your answer." : "No pending requests. When an organisation asks for something, it shows up here."}
-        </p>
+        {pending.length > 0 ? (
+          <ul className="divide-y divide-rule">
+            {pending.slice(0, 3).map((r) => (
+              <li key={r.id}>
+                <RequestRow r={r} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-fog">Nothing waiting. When an organisation asks you for something, it shows up here.</p>
+        )}
       </Card>
 
       <Card
@@ -68,7 +79,7 @@ export function Home() {
             {links.map((link) => (
               <li key={link.id} className="flex items-center justify-between gap-3 py-3">
                 <div>
-                  <p className="font-medium text-paper">{link.sourceName}</p>
+                  <p className="font-medium text-paper">{link.sourceName.replace(/ \(simulated\)$/, "")}</p>
                   <p className="font-mono text-sm text-fog">{link.hint}</p>
                 </div>
                 <div className="flex items-center gap-3">

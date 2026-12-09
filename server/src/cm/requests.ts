@@ -84,7 +84,7 @@ export function createPersonRequestsRouter(deps: AppDeps, identify: RequestHandl
 
     // For each item, the person's own linked sources that can answer it, so the consent screen can
     // offer a choice, or say which source to link first.
-    const links = await pool.query("SELECT source_id, hint FROM links WHERE person_id = $1 AND unlinked_at IS NULL", [personId]);
+    const links = await pool.query("SELECT id::text, source_id, hint FROM links WHERE person_id = $1 AND unlinked_at IS NULL ORDER BY id", [personId]);
     const items = row.items.map((item) => {
       const availableFrom = sourcesFor(item.factType);
       return {
@@ -95,7 +95,7 @@ export function createPersonRequestsRouter(deps: AppDeps, identify: RequestHandl
         availableFrom,
         sources: links.rows
           .filter((l) => availableFrom.includes(l.source_id))
-          .map((l) => ({ sourceId: l.source_id, sourceName: deps.directory.byId(l.source_id)?.name ?? l.source_id, hint: l.hint })),
+          .map((l) => ({ linkId: l.id, sourceId: l.source_id, sourceName: deps.directory.byId(l.source_id)?.name ?? l.source_id, hint: l.hint })),
       };
     });
     res.json({

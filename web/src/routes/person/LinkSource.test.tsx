@@ -34,7 +34,7 @@ test("link flow shows the simulated code and lists the source after confirming",
   await user.type(screen.getByLabelText(/code/i), "482913");
   await user.click(screen.getByRole("button", { name: /link source/i }));
 
-  expect(await screen.findByText("Income Tax Department (simulated)")).toBeInTheDocument();
+  expect(await screen.findByText("Income Tax Department")).toBeInTheDocument();
   expect(screen.getByText("XXXXX1234X")).toBeInTheDocument();
   expect(calls.find((c) => c.path === "/cm/api/links/start")?.body).toEqual({ sourceId: "src:income-tax", externalId: "FAKEP1234F" });
   expect(calls.find((c) => c.path === "/cm/api/links/confirm")?.body).toEqual({ attemptId: "a-1", code: "482913" });
