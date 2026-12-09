@@ -1,15 +1,11 @@
-import { randomBytes } from "node:crypto";
 import express, { type RequestHandler, type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import { FACT_LABELS, FIELD_LABELS, sourcesFor, type FactType } from "../platform/catalogue.ts";
 import type { Participant } from "../platform/directory.ts";
+import { newId } from "./ids.ts";
 import { PURPOSES, type PurposeCode } from "./purposes.ts";
 import { validateConsentRequest, type RequestItem } from "./validate-request.ts";
 
-/** Sortable by creation time, unguessable after that: "cr_" + base36 milliseconds + 16 hex chars. */
-export function newRequestId(now: number): string {
-  return `cr_${now.toString(36).padStart(10, "0")}${randomBytes(8).toString("hex")}`;
-}
 
 type RequestRow = {
   id: string;
@@ -23,6 +19,7 @@ type RequestRow = {
   data_range: { from: string; to: string } | null;
   status: string;
   created_at: Date;
+  consent_id?: string | null;
 };
 
 /** POST /cm/consent-requests: an organisation, signed with its own key, asks a person for data. */
@@ -37,7 +34,7 @@ export function createConsentRequestRouter(deps: AppDeps): Router {
     const person = await deps.pools.cm.query("SELECT id, handle FROM people WHERE lower(handle) = $1", [r.personHandle]);
     if (!person.rowCount) return void res.status(404).json({ error: "unknown_person", detail: `no person with handle ${r.personHandle}` });
 
-    const id = newRequestId(deps.now());
+    const id = newId("cr", deps.now());
     await deps.pools.cm.query(
       `INSERT INTO consent_requests
          (id, org_id, person_id, purpose_code, items, fetch_type, max_fetches, duration_days, data_life_days, data_range)
@@ -77,7 +74,11 @@ export function createPersonRequestsRouter(deps: AppDeps, identify: RequestHandl
 
   router.get("/:id", async (req, res) => {
     const personId = res.locals.userId as bigint;
-    const { rows } = await pool.query<RequestRow>("SELECT * FROM consent_requests WHERE id = $1 AND person_id = $2", [req.params.id, personId]);
+    const { rows } = await pool.query<RequestRow>(
+      `SELECT r.*, c.id AS consent_id FROM consent_requests r LEFT JOIN consents c ON c.request_id = r.id
+       WHERE r.id = $1 AND r.person_id = $2`,
+      [req.params.id, personId],
+    );
     const row = rows[0];
     if (!row) return void res.status(404).json({ error: "not_found" });
 
@@ -104,6 +105,7 @@ export function createPersonRequestsRouter(deps: AppDeps, identify: RequestHandl
       durationDays: row.duration_days,
       dataLifeDays: row.data_life_days,
       dataRange: row.data_range,
+      consentId: row.consent_id ?? null,
       items,
     });
   });
