@@ -91,8 +91,8 @@ describe("consent requests", { skip: skipWithoutDb }, () => {
       { name: "gross_annual_income", label: "Gross annual income" },
     ]);
     assert.deepEqual(
-      income.sources.map((s: { sourceId: string; hint: string }) => [s.sourceId, s.hint]),
-      [["src:income-tax", "XXXXX1234X"]],
+      income.sources.map((s: { linkId: string; sourceId: string; hint: string }) => [typeof s.linkId, s.sourceId, s.hint]),
+      [["string", "src:income-tax", "XXXXX1234X"]],
     );
     assert.equal(income.required, true);
     assert.deepEqual(address.sources, [], "address registry is not linked yet");

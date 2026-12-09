@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-type Reply = [status: number, body?: unknown];
+export type Reply = [status: number, body?: unknown];
 type Handler = (body: any, url: URL) => Reply;
 
 /**
