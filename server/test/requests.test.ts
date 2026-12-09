@@ -110,6 +110,7 @@ describe("consent requests", { skip: skipWithoutDb }, () => {
       durationDays: 30,
       dataLifeDays: 30,
       dataRange: null,
+      consentId: null,
       status: "PENDING",
     });
   });
