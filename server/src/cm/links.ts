@@ -24,7 +24,7 @@ export function createLinksRouter(deps: AppDeps, identify: RequestHandler): Rout
   }
 
   router.post("/start", async (req, res) => {
-    const personId = res.locals.personId as string;
+    const personId = res.locals.userId as bigint;
     const { sourceId, externalId } = req.body ?? {};
     if (!isText(sourceId) || deps.directory.byId(sourceId)?.kind !== "source" || !isText(externalId)) {
       return void res.status(400).json({ error: "invalid_request" });
@@ -48,7 +48,7 @@ export function createLinksRouter(deps: AppDeps, identify: RequestHandler): Rout
   });
 
   router.post("/confirm", async (req, res) => {
-    const personId = res.locals.personId as string;
+    const personId = res.locals.userId as bigint;
     const { attemptId, code } = req.body ?? {};
     if (!isText(attemptId) || !isText(code, 12)) return void res.status(400).json({ error: "invalid_request" });
     const attempt = UUID.test(attemptId)
@@ -77,7 +77,7 @@ export function createLinksRouter(deps: AppDeps, identify: RequestHandler): Rout
   router.get("/", async (_req, res) => {
     const { rows } = await pool.query(
       "SELECT id, source_id, hint, created_at FROM links WHERE person_id = $1 AND unlinked_at IS NULL ORDER BY created_at",
-      [res.locals.personId],
+      [res.locals.userId],
     );
     res.json({
       links: rows.map((r) => ({ id: String(r.id), sourceId: r.source_id, sourceName: sourceName(r.source_id), hint: r.hint, linkedAt: r.created_at })),
@@ -88,7 +88,7 @@ export function createLinksRouter(deps: AppDeps, identify: RequestHandler): Rout
     if (!/^\d{1,18}$/.test(req.params.id)) return void res.status(404).json({ error: "not_found" });
     const { rows } = await pool.query(
       "SELECT source_id, link_ref FROM links WHERE id = $1 AND person_id = $2 AND unlinked_at IS NULL",
-      [req.params.id, res.locals.personId],
+      [req.params.id, res.locals.userId],
     );
     const link = rows[0];
     if (!link) return void res.status(404).json({ error: "not_found" });

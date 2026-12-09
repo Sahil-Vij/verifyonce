@@ -14,7 +14,7 @@ Needs Node 24 and Docker.
 docker compose up -d        # Postgres on port 5433
 cp .env.example .env
 npm install
-npm run keys                # a signing key per participant, written to .env
+npm run keys                # a signing key per participant and a JWT secret, written to .env
 npm run migrate
 npm run dev                 # API on http://localhost:4100
 npm run dev:web             # web app on http://localhost:5173

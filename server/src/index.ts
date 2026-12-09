@@ -4,9 +4,13 @@ import { bootstrapRoles, createRolePools, migrateAll } from "./platform/db.ts";
 import { loadDirectory } from "./platform/directory.ts";
 import { loadSigningKeys } from "./platform/keys.ts";
 import { createPool } from "./platform/pool.ts";
+import { seedStaff } from "./orgs/staff.ts";
 import { seedSource } from "./sources/seed/people.ts";
 
 const config = loadConfig();
+if (config.jwtSecret.length < 32) {
+  throw new Error("JWT_SECRET must be at least 32 characters. `npm run keys` adds one to .env");
+}
 const keys = await loadSigningKeys(process.env);
 
 // Migrate on start-up: the free hosts this targets have no separate release step.
@@ -19,7 +23,8 @@ const pools = createRolePools(config.databaseUrl, config.schemaPrefix);
 // The simulated sources need their fake people before anyone can link to them.
 for (const roleId of ["src_income_tax", "src_address", "src_bank"] as const) await seedSource(pools[roleId], roleId);
 const directory = loadDirectory(config.publicUrl);
-const server = createApp({ pools, directory, keys }).listen(config.port, () => {
+for (const org of directory.participants.filter((p) => p.kind === "org")) await seedStaff(pools[org.roleId], org);
+const server = createApp({ pools, directory, keys, auth: { jwtSecret: config.jwtSecret, secureCookies: config.secureCookies } }).listen(config.port, () => {
   console.log(`verifyonce listening on http://localhost:${config.port}`);
 });
 

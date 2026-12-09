@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { seedSource } from "../src/sources/seed/people.ts";
 import { skipWithoutDb } from "./db.ts";
-import { startTestApp, type TestApp } from "./harness.ts";
+import { signUpPerson, startTestApp, type TestApp } from "./harness.ts";
 
 describe("simulated sources and linking", { skip: skipWithoutDb }, () => {
   let app: TestApp;
@@ -10,8 +10,7 @@ describe("simulated sources and linking", { skip: skipWithoutDb }, () => {
 
   before(async () => {
     app = await startTestApp();
-    const { rows } = await app.env.pools.cm.query("INSERT INTO people (handle) VALUES ('asha') RETURNING id");
-    personId = String(rows[0].id);
+    personId = await signUpPerson(app, "asha");
   });
   after(async () => {
     await app?.close();
@@ -20,17 +19,14 @@ describe("simulated sources and linking", { skip: skipWithoutDb }, () => {
   async function cm(method: string, path: string, body?: unknown, who = personId) {
     const res = await fetch(`${app.url}/cm/api${path}`, {
       method,
-      headers: { "content-type": "application/json", "x-test-person": who },
+      headers: { "content-type": "application/json", authorization: `Bearer ${who}` },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null };
   }
 
-  async function newPerson(handle: string): Promise<string> {
-    const { rows } = await app.env.pools.cm.query("INSERT INTO people (handle) VALUES ($1) RETURNING id", [handle]);
-    return String(rows[0].id);
-  }
+  const newPerson = (handle: string) => signUpPerson(app, handle);
 
   test("linking with the shown code returns a link ref and a masked hint", async () => {
     const start = await cm("POST", "/links/start", { sourceId: "src:income-tax", externalId: "FAKEP1234F" });
