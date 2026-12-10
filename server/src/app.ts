@@ -5,6 +5,7 @@ import { jwks, type SigningKeys } from "./platform/keys.ts";
 import type { RoleId } from "./platform/roles.ts";
 import { createApprovalRouter, createConsentRouter } from "./cm/consents.ts";
 import { createLinksRouter } from "./cm/links.ts";
+import { createSessionRouter } from "./cm/sessions.ts";
 import { createConsentRequestRouter, createPersonRequestsRouter } from "./cm/requests.ts";
 import { createOrgRouter } from "./orgs/routes.ts";
 import { createAuth } from "./platform/auth/routes.ts";
@@ -87,6 +88,7 @@ export function createApp({ pools, directory, keys, auth, now = Date.now, extend
   app.use("/cm/api/requests", createApprovalRouter(deps, personAuth.requireAuth));
   app.use("/cm", createConsentRequestRouter(deps));
   app.use("/cm", createConsentRouter(deps));
+  app.use("/cm", createSessionRouter(deps));
   for (const participant of directory.participants) {
     if (participant.kind === "org") app.use(participant.path, createOrgRouter(deps, participant));
   }
