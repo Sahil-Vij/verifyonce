@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { signUpPerson, type TestApp } from "./harness.ts";
+
+/** Small helpers for tests that need a person, their links and an approved consent. */
+export function flows(app: TestApp) {
+  async function call(method: string, path: string, body?: unknown, token?: string) {
+    const res = await fetch(`${app.url}${path}`, {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  }
+
+  async function link(token: string, sourceId: string, externalId: string): Promise<string> {
+    const start = await call("POST", "/cm/api/links/start", { sourceId, externalId }, token);
+    const done = await call("POST", "/cm/api/links/confirm", { attemptId: start.body.attemptId, code: start.body.simulatedCode }, token);
+    assert.equal(done.status, 201, JSON.stringify(done.body));
+    return done.body.id;
+  }
+
+  let staffToken: string | undefined;
+  async function housingStaff(): Promise<string> {
+    if (!staffToken) {
+      const login = await call("POST", "/orgs/housing-scheme/api/auth/login", { email: "staff@housing.example", password: "demo-password-1" });
+      assert.equal(login.status, 200, JSON.stringify(login.body));
+      staffToken = login.body.accessToken as string;
+    }
+    return staffToken;
+  }
+
+  let people = 0;
+  /**
+   * A person with income and address linked who has approved a housing request for both.
+   * One-time by default; pass maxFetches for an on-demand consent.
+   */
+  async function approvedConsent(opts: { maxFetches?: number } = {}) {
+    const n = ++people;
+    const handle = `flow${n}x${Date.now() % 100000}`;
+    const token = await signUpPerson(app, handle);
+    await link(token, "src:income-tax", `FAKEP${1233 + n}F`);
+    await link(token, "src:address-registry", `ADDR-${String(n).padStart(4, "0")}`);
+    const onDemand = opts.maxFetches !== undefined;
+    const created = await call(
+      "POST",
+      "/orgs/housing-scheme/api/requests",
+      {
+        personHandle: handle,
+        purposeCode: "BENEFIT_ELIGIBILITY",
+        items: [
+          { factType: "INCOME", fields: ["assessment_year", "gross_annual_income"], required: true },
+          { factType: "ADDRESS", fields: ["city", "state", "pincode"], required: true },
+        ],
+        fetchType: onDemand ? "ON_DEMAND" : "ONETIME",
+        maxFetches: opts.maxFetches ?? 1,
+        durationDays: 30,
+        dataLifeDays: 14,
+      },
+      await housingStaff(),
+    );
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const approved = await call("POST", `/cm/api/requests/${created.body.requestId}/approve`, {}, token);
+    assert.equal(approved.status, 201, JSON.stringify(approved.body));
+    return { token, handle, consentId: approved.body.consentId as string };
+  }
+
+  return { call, link, approvedConsent };
+}
