@@ -11,54 +11,53 @@ export function createApprovalRouter(deps: AppDeps, identify: RequestHandler): R
   const router = express.Router();
   router.use(identify);
 
+  type Reply = { status: number; body?: unknown };
+
   /**
    * Runs fn with the person's request row locked, so two tabs answering at once are decided one
-   * after the other: the second sees the first's answer and gets 409.
+   * after the other: the second sees the first's answer and gets 409. The reply is sent only after
+   * the commit, so a client that acts on it at once (an org reading the new consent) finds it there.
    */
   async function withPendingRequest(
     personId: bigint,
     requestId: string,
     res: express.Response,
-    fn: (client: import("pg").PoolClient, request: StoredRequest) => Promise<void>,
+    fn: (client: import("pg").PoolClient, request: StoredRequest) => Promise<Reply>,
   ) {
     const client = await pool.connect();
+    let reply: Reply;
     try {
       await client.query("BEGIN");
       const { rows } = await client.query<StoredRequest & { status: string }>(
         "SELECT * FROM consent_requests WHERE id = $1 AND person_id = $2 FOR UPDATE",
         [requestId, personId],
       );
-      if (!rows[0]) {
-        await client.query("ROLLBACK");
-        return void res.status(404).json({ error: "not_found" });
-      }
-      if (rows[0].status !== "PENDING") {
-        await client.query("ROLLBACK");
-        return void res.status(409).json({ error: "request_not_pending" });
-      }
-      await fn(client, rows[0]);
-      if (!res.headersSent) throw new Error("approval handler sent no response");
-      await client.query(res.statusCode < 300 ? "COMMIT" : "ROLLBACK");
+      if (!rows[0]) reply = { status: 404, body: { error: "not_found" } };
+      else if (rows[0].status !== "PENDING") reply = { status: 409, body: { error: "request_not_pending" } };
+      else reply = await fn(client, rows[0]);
+      await client.query(reply.status < 300 ? "COMMIT" : "ROLLBACK");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       throw err;
     } finally {
       client.release();
     }
+    if (reply.body === undefined) res.status(reply.status).end();
+    else res.status(reply.status).json(reply.body);
   }
 
   router.post("/:id/approve", async (req, res) => {
     const personId = res.locals.userId as bigint;
     await withPendingRequest(personId, req.params.id, res, async (client, request) => {
       const choices = parseChoices(req.body?.choices, request.items.length);
-      if (!choices) return void res.status(400).json({ error: "invalid_request", detail: "choices must list each item at most once" });
+      if (!choices) return { status: 400, body: { error: "invalid_request", detail: "choices must list each item at most once" } };
       const links = await client.query<LiveLink>(
         "SELECT id::text, source_id, link_ref FROM links WHERE person_id = $1 AND unlinked_at IS NULL ORDER BY id",
         [personId],
       );
       const consentId = newId("c", deps.now());
       const artefact = buildArtefact(request, choices, links.rows, { consentId, customerId: `cm:person:p_${personId}` }, deps.now());
-      if ("error" in artefact) return void res.status(400).json(artefact);
+      if ("error" in artefact) return { status: 400, body: artefact };
 
       const jws = await signArtefact(artefact, deps.keys.cm);
       await client.query(
@@ -67,14 +66,14 @@ export function createApprovalRouter(deps: AppDeps, identify: RequestHandler): R
         [consentId, request.id, jws, request.org_id, personId, artefact.consentStart, artefact.consentExpiry, artefact.maxFetches],
       );
       await client.query("UPDATE consent_requests SET status = 'APPROVED', decided_at = now() WHERE id = $1", [request.id]);
-      res.status(201).json({ consentId });
+      return { status: 201, body: { consentId } };
     });
   });
 
   router.post("/:id/reject", async (req, res) => {
     await withPendingRequest(res.locals.userId as bigint, req.params.id, res, async (client, request) => {
       await client.query("UPDATE consent_requests SET status = 'REJECTED', decided_at = now() WHERE id = $1", [request.id]);
-      res.status(204).end();
+      return { status: 204 };
     });
   });
   return router;
