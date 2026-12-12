@@ -3,6 +3,7 @@ import type { AppDeps } from "../app.ts";
 import type { Participant } from "../platform/directory.ts";
 import { CATALOGUE } from "../platform/catalogue.ts";
 import { confirmLink, revokeLink, SourceError, startLink } from "./engine.ts";
+import { parseFetchBody, releaseItem } from "./release.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isText = (v: unknown, max = 64): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
@@ -54,6 +55,12 @@ export function createSourceRouter(deps: AppDeps, source: Participant): Router {
     if (!isText(linkRef)) return void res.status(400).json({ error: "invalid_request" });
     await revokeLink(pool, linkRef);
     res.status(204).end();
+  }));
+
+  router.post("/fetch", deps.requireSigned(source.roleId, { from: ["org"] }), handle(async (req, res) => {
+    const body = parseFetchBody(req.body);
+    if (!body) return void res.status(400).json({ error: "invalid_request" });
+    res.json({ release: await releaseItem(deps, source, res.locals.caller as Participant, body) });
   }));
 
   return router;
