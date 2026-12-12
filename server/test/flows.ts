@@ -33,14 +33,16 @@ export function flows(app: TestApp) {
   let people = 0;
   /**
    * A person with income and address linked who has approved a housing request for both.
-   * One-time by default; pass maxFetches for an on-demand consent.
+   * One-time by default; pass maxFetches for an on-demand consent. bank: "declined" also asks for an
+   * optional bank summary (item 2) that the person links and then unticks.
    */
-  async function approvedConsent(opts: { maxFetches?: number } = {}) {
+  async function approvedConsent(opts: { maxFetches?: number; bank?: "declined" } = {}) {
     const n = ++people;
     const handle = `flow${n}x${Date.now() % 100000}`;
     const token = await signUpPerson(app, handle);
     await link(token, "src:income-tax", `FAKEP${1233 + n}F`);
     await link(token, "src:address-registry", `ADDR-${String(n).padStart(4, "0")}`);
+    if (opts.bank) await link(token, "src:bank", `ACCT-${90000000 + n}`);
     const onDemand = opts.maxFetches !== undefined;
     const created = await call(
       "POST",
@@ -51,6 +53,7 @@ export function flows(app: TestApp) {
         items: [
           { factType: "INCOME", fields: ["assessment_year", "gross_annual_income"], required: true },
           { factType: "ADDRESS", fields: ["city", "state", "pincode"], required: true },
+          ...(opts.bank ? [{ factType: "BANK_SUMMARY", fields: ["avg_monthly_balance_6m"], required: false }] : []),
         ],
         fetchType: onDemand ? "ON_DEMAND" : "ONETIME",
         maxFetches: opts.maxFetches ?? 1,
@@ -60,7 +63,8 @@ export function flows(app: TestApp) {
       await housingStaff(),
     );
     assert.equal(created.status, 201, JSON.stringify(created.body));
-    const approved = await call("POST", `/cm/api/requests/${created.body.requestId}/approve`, {}, token);
+    const choices = opts.bank === "declined" ? [{ itemIndex: 2, include: false }] : [];
+    const approved = await call("POST", `/cm/api/requests/${created.body.requestId}/approve`, { choices }, token);
     assert.equal(approved.status, 201, JSON.stringify(approved.body));
     return { token, handle, consentId: approved.body.consentId as string };
   }
