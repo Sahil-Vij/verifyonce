@@ -2,6 +2,7 @@ import express, { type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import { createAuth } from "../platform/auth/routes.ts";
 import type { Participant } from "../platform/directory.ts";
+import { createOrgFetchRouter } from "./fetch.ts";
 import { createOrgRequestsRouter } from "./requests.ts";
 import { DEMO_STAFF, DEMO_STAFF_PASSWORD } from "./staff.ts";
 
@@ -24,5 +25,6 @@ export function createOrgRouter(deps: AppDeps, org: Participant): Router {
   router.use("/api/auth", auth.router);
   router.get("/api/me", auth.requireAuth, auth.me);
   router.use("/api/requests", createOrgRequestsRouter(deps, org, auth.requireAuth));
+  router.use("/api/consents", createOrgFetchRouter(deps, org, auth.requireAuth));
   return router;
 }

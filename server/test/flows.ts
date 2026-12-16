@@ -33,10 +33,10 @@ export function flows(app: TestApp) {
   let people = 0;
   /**
    * A person with income and address linked who has approved a housing request for both.
-   * One-time by default; pass maxFetches for an on-demand consent. bank: "declined" also asks for an
-   * optional bank summary (item 2) that the person links and then unticks.
+   * One-time by default; pass maxFetches for an on-demand consent. bank also asks for an optional bank
+   * summary (item 2) from a bank the person has linked, which they then share or untick.
    */
-  async function approvedConsent(opts: { maxFetches?: number; bank?: "declined" } = {}) {
+  async function approvedConsent(opts: { maxFetches?: number; bank?: "shared" | "declined" } = {}) {
     const n = ++people;
     const handle = `flow${n}x${Date.now() % 100000}`;
     const token = await signUpPerson(app, handle);
@@ -66,8 +66,8 @@ export function flows(app: TestApp) {
     const choices = opts.bank === "declined" ? [{ itemIndex: 2, include: false }] : [];
     const approved = await call("POST", `/cm/api/requests/${created.body.requestId}/approve`, { choices }, token);
     assert.equal(approved.status, 201, JSON.stringify(approved.body));
-    return { token, handle, consentId: approved.body.consentId as string };
+    return { token, handle, person: n, consentId: approved.body.consentId as string };
   }
 
-  return { call, link, approvedConsent };
+  return { call, link, housingStaff, approvedConsent };
 }
