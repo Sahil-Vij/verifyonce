@@ -46,6 +46,19 @@ export function createOrgRequestsRouter(deps: AppDeps, org: Participant, require
 
   router.get("/", async (_req, res) => {
     const { rows } = await pool.query("SELECT * FROM requests ORDER BY created_at DESC, request_id DESC LIMIT 100");
+    // Nothing tells the org when a person answers yet, so ask about the ones still waiting.
+    // If the consent manager can't be reached, the list still loads with what we knew.
+    await Promise.all(
+      rows
+        .filter((r) => r.status === "PENDING")
+        .map(async (r) => {
+          const reply = await deps.send(org.roleId, "cm", "GET", `/consent-requests/${encodeURIComponent(r.request_id)}`).catch(() => null);
+          if (reply?.status !== 200 || reply.body.status === "PENDING") return;
+          r.status = reply.body.status;
+          r.consent_id = reply.body.consentId;
+          await pool.query("UPDATE requests SET status = $2, consent_id = $3 WHERE request_id = $1", [r.request_id, r.status, r.consent_id]);
+        }),
+    );
     res.json({
       requests: rows.map((r) => ({
         requestId: r.request_id,
@@ -58,6 +71,7 @@ export function createOrgRequestsRouter(deps: AppDeps, org: Participant, require
         dataLifeDays: r.data_life_days,
         dataRange: r.data_range,
         status: r.status,
+        consentId: r.consent_id ?? null,
         createdAt: r.created_at.toISOString(),
       })),
     });

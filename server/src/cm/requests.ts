@@ -43,6 +43,18 @@ export function createConsentRequestRouter(deps: AppDeps): Router {
     );
     res.status(201).json({ requestId: id, personHandle: person.rows[0].handle });
   });
+
+  // How the person answered, and the consent if they approved, so the org can go and fetch.
+  router.get("/consent-requests/:id", deps.requireSigned("cm", { from: ["org"] }), async (req, res) => {
+    const org = res.locals.caller as Participant;
+    const { rows } = await deps.pools.cm.query(
+      "SELECT r.org_id, r.status, c.id AS consent_id FROM consent_requests r LEFT JOIN consents c ON c.request_id = r.id WHERE r.id = $1",
+      [req.params.id],
+    );
+    if (!rows[0]) return void res.status(404).json({ error: "not_found" });
+    if (rows[0].org_id !== org.id) return void res.status(403).json({ error: "not_your_request" });
+    res.json({ requestId: req.params.id, status: rows[0].status, consentId: rows[0].consent_id ?? null });
+  });
   return router;
 }
 

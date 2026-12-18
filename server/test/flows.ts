@@ -66,7 +66,7 @@ export function flows(app: TestApp) {
     const choices = opts.bank === "declined" ? [{ itemIndex: 2, include: false }] : [];
     const approved = await call("POST", `/cm/api/requests/${created.body.requestId}/approve`, { choices }, token);
     assert.equal(approved.status, 201, JSON.stringify(approved.body));
-    return { token, handle, person: n, consentId: approved.body.consentId as string };
+    return { token, handle, person: n, requestId: created.body.requestId as string, consentId: approved.body.consentId as string };
   }
 
   return { call, link, housingStaff, approvedConsent };
