@@ -3,6 +3,7 @@ import type { AppDeps } from "../app.ts";
 import { createAuth } from "../platform/auth/routes.ts";
 import type { Participant } from "../platform/directory.ts";
 import { createOrgFetchRouter } from "./fetch.ts";
+import { createHousingRouter } from "./housing.ts";
 import { createOrgRequestsRouter } from "./requests.ts";
 import { DEMO_STAFF, DEMO_STAFF_PASSWORD } from "./staff.ts";
 
@@ -26,5 +27,7 @@ export function createOrgRouter(deps: AppDeps, org: Participant): Router {
   router.get("/api/me", auth.requireAuth, auth.me);
   router.use("/api/requests", createOrgRequestsRouter(deps, org, auth.requireAuth));
   router.use("/api/consents", createOrgFetchRouter(deps, org, auth.requireAuth));
+  // Each org decides with its own rules. Only the housing scheme has them so far; the lender's come with #12.
+  if (org.id === "org:housing-scheme") router.use("/api/consents", createHousingRouter(deps, org, auth.requireAuth));
   return router;
 }
