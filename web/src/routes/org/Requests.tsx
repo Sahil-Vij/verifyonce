@@ -78,7 +78,7 @@ export function OrgRequests() {
 }
 
 function RequestRow({ request: r }: { request: SentRequest }) {
-  const { client } = useOrg();
+  const { client, slug } = useOrg();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<FetchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +123,12 @@ function RequestRow({ request: r }: { request: SentRequest }) {
             </Button>
           )}
           {error && <ErrorNote>{error}</ErrorNote>}
+          {/* Only the housing scheme has a decision screen so far. A used-up consent may still have data from earlier. */}
+          {slug === "housing-scheme" && (result || error) && (
+            <RouterLink to={`/org/${slug}/consents/${encodeURIComponent(r.consentId)}`} className="text-sm font-medium text-accent hover:underline">
+              See the data and decision
+            </RouterLink>
+          )}
         </div>
       )}
     </li>
