@@ -53,6 +53,7 @@ test("only approved requests can be fetched, and the result says what arrived", 
   await userEvent.click(within(approved!).getByRole("button", { name: /fetch data/i }));
   expect(await within(approved!).findByText(/received income, address/i)).toBeInTheDocument();
   expect(calls.filter((c) => c.path === "/orgs/housing-scheme/api/consents/c_7/fetch")).toHaveLength(1);
+  expect(within(approved!).getByRole("link", { name: /see the data and decision/i })).toHaveAttribute("href", "/org/housing-scheme/consents/c_7");
 });
 
 test("a used-up consent is explained in plain words", async () => {

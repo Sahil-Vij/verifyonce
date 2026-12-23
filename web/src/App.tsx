@@ -7,6 +7,7 @@ import { ConsentScreen } from "./routes/person/ConsentScreen.tsx";
 import { Inbox } from "./routes/person/Inbox.tsx";
 import { NewRequest } from "./routes/org/NewRequest.tsx";
 import { OrgShell } from "./routes/org/OrgShell.tsx";
+import { OrgDecision } from "./routes/org/Decision.tsx";
 import { OrgRequests } from "./routes/org/Requests.tsx";
 
 export function AppRoutes() {
@@ -22,6 +23,7 @@ export function AppRoutes() {
       <Route path="/org/:orgId" element={<OrgShell />}>
         <Route index element={<OrgRequests />} />
         <Route path="new" element={<NewRequest />} />
+        <Route path="consents/:consentId" element={<OrgDecision />} />
       </Route>
       <Route path="*" element={<p className="p-8 text-fog">Nothing here.</p>} />
     </Routes>
