@@ -78,8 +78,8 @@ test("bank transactions show as a table with only the shared columns", async () 
     sourceId: "src:bank",
     data: {
       rows: [
-        { date: "2026-08-31", amount: "2000000" },
-        { date: "2026-06-01", amount: "94050" },
+        { date: "2026-08-31", amount: "2000000", type: "CREDIT" },
+        { date: "2026-06-01", amount: "94050", type: "DEBIT" },
       ],
       truncated: true,
     },
@@ -91,7 +91,8 @@ test("bank transactions show as a table with only the shared columns", async () 
     "GET /orgs/housing-scheme/api/consents/c_7": [200, { ...reply[1], received: [transactions] }],
   });
   renderDecision();
-  expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual(["Date", "Amount"]);
+  expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual(["Date", "Amount", "Money in or out"]);
+  expect(screen.getAllByRole("row").slice(1).map((r) => r.textContent)).toEqual(["31 Aug 2026₹20,000In", "1 Jun 2026₹940.50Out"]);
   expect(screen.getByRole("cell", { name: "₹20,000" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "₹940.50" })).toBeInTheDocument();
   expect(screen.getByText(/only the newest 2 are shown/i)).toBeInTheDocument();

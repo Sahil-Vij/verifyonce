@@ -14,6 +14,9 @@ type View = { consentId: string; received: Received[]; decision: Decision };
 const MONEY = new Set(["gross_annual_income", "current_balance", "avg_monthly_balance_6m", "amount"]);
 const rupees = new Intl.NumberFormat("en-IN");
 const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
+/** For plain dates like 2026-11-28, which parse as UTC midnight and would slip a day west of it. */
+const plainDay = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const DIRECTION: Record<string, string> = { CREDIT: "In", DEBIT: "Out" };
 
 function formatValue(field: string, value: string): string {
   if (MONEY.has(field) && /^-?\d+$/.test(value)) {
@@ -22,6 +25,8 @@ function formatValue(field: string, value: string): string {
     const rest = paise % 100n;
     return `₹${rupees.format(whole)}${rest === 0n ? "" : `.${String(rest < 0n ? -rest : rest).padStart(2, "0")}`}`;
   }
+  if (field === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return plainDay.format(new Date(value));
+  if (field === "type") return DIRECTION[value] ?? value;
   return value;
 }
 
@@ -32,14 +37,16 @@ function TransactionTable({ data, fields }: { data: Transactions; fields: Fields
   if (data.rows.length === 0) return <p className="text-sm text-fog">No transactions in the agreed dates.</p>;
   const columns = fields.filter((f) => f.name in data.rows[0]!);
   const align = (name: string) => (MONEY.has(name) ? "text-right" : "text-left");
+  // Descriptions can wrap on a phone; a date or an amount split over two lines is hard to read.
+  const wrap = (name: string) => (name === "narration" ? "" : "whitespace-nowrap");
   return (
     <div className="grid gap-2">
       <div className="max-h-80 overflow-auto" tabIndex={0} role="region" aria-label="Bank transactions">
-        <table className="w-full text-sm">
+        <table className="w-full text-xs sm:text-sm">
           <thead>
             <tr>
               {columns.map((c) => (
-                <th key={c.name} scope="col" className={`py-1 pr-4 font-normal text-fog ${align(c.name)}`}>
+                <th key={c.name} scope="col" className={`sticky top-0 bg-slate py-1 pr-2 align-bottom last:pr-0 sm:pr-4 font-normal text-fog ${align(c.name)}`}>
                   {c.label}
                 </th>
               ))}
@@ -49,7 +56,7 @@ function TransactionTable({ data, fields }: { data: Transactions; fields: Fields
             {data.rows.map((row, i) => (
               <tr key={i}>
                 {columns.map((c) => (
-                  <td key={c.name} className={`py-1 pr-4 font-mono text-paper ${align(c.name)}`}>
+                  <td key={c.name} className={`py-1 pr-2 font-mono last:pr-0 sm:pr-4 text-paper ${align(c.name)} ${wrap(c.name)}`}>
                     {formatValue(c.name, String(row[c.name]))}
                   </td>
                 ))}
