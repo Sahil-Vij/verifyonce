@@ -34,15 +34,16 @@ export function flows(app: TestApp) {
   /**
    * A person with income and address linked who has approved a housing request for both.
    * One-time by default; pass maxFetches for an on-demand consent. bank also asks for an optional bank
-   * summary (item 2) from a bank the person has linked, which they then share or untick.
+   * summary (item 2) from a bank the person has linked, which they then share or untick. transactions
+   * asks for the dates and amounts of bank transactions in that range instead.
    */
-  async function approvedConsent(opts: { maxFetches?: number; bank?: "shared" | "declined" } = {}) {
+  async function approvedConsent(opts: { maxFetches?: number; bank?: "shared" | "declined"; transactions?: { from: string; to: string } } = {}) {
     const n = ++people;
     const handle = `flow${n}x${Date.now() % 100000}`;
     const token = await signUpPerson(app, handle);
     await link(token, "src:income-tax", `FAKEP${1233 + n}F`);
     await link(token, "src:address-registry", `ADDR-${String(n).padStart(4, "0")}`);
-    if (opts.bank) await link(token, "src:bank", `ACCT-${90000000 + n}`);
+    if (opts.bank || opts.transactions) await link(token, "src:bank", `ACCT-${90000000 + n}`);
     const onDemand = opts.maxFetches !== undefined;
     const created = await call(
       "POST",
@@ -54,7 +55,9 @@ export function flows(app: TestApp) {
           { factType: "INCOME", fields: ["assessment_year", "gross_annual_income"], required: true },
           { factType: "ADDRESS", fields: ["city", "state", "pincode"], required: true },
           ...(opts.bank ? [{ factType: "BANK_SUMMARY", fields: ["avg_monthly_balance_6m"], required: false }] : []),
+          ...(opts.transactions ? [{ factType: "BANK_TRANSACTIONS", fields: ["date", "amount"], required: true }] : []),
         ],
+        ...(opts.transactions ? { dataRange: opts.transactions } : {}),
         fetchType: onDemand ? "ON_DEMAND" : "ONETIME",
         maxFetches: opts.maxFetches ?? 1,
         durationDays: 30,

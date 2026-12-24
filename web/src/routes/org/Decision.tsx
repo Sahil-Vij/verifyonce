@@ -5,7 +5,8 @@ import { FACTS } from "../../fieldLabels.ts";
 import { Card, ErrorNote } from "../../ui/Card.tsx";
 import { useOrg } from "./OrgShell.tsx";
 
-type Received = { factType: string; sourceId: string; data: Record<string, string>; receivedAt: string; deleteAfter: string };
+type Transactions = { rows: Array<Record<string, string>>; truncated: boolean };
+type Received = { factType: string; sourceId: string; data: Record<string, string> | Transactions; receivedAt: string; deleteAfter: string };
 type Decision = { outcome: "eligible" | "not_eligible" | "cannot_decide"; reasons: string[] };
 type View = { consentId: string; received: Received[]; decision: Decision };
 
@@ -22,6 +23,44 @@ function formatValue(field: string, value: string): string {
     return `₹${rupees.format(whole)}${rest === 0n ? "" : `.${String(rest < 0n ? -rest : rest).padStart(2, "0")}`}`;
   }
   return value;
+}
+
+type Fields = ReadonlyArray<{ name: string; label: string }>;
+
+/** Bank transactions, one per line, with only the columns the person shared. */
+function TransactionTable({ data, fields }: { data: Transactions; fields: Fields }) {
+  if (data.rows.length === 0) return <p className="text-sm text-fog">No transactions in the agreed dates.</p>;
+  const columns = fields.filter((f) => f.name in data.rows[0]!);
+  const align = (name: string) => (MONEY.has(name) ? "text-right" : "text-left");
+  return (
+    <div className="grid gap-2">
+      <div className="max-h-80 overflow-auto" tabIndex={0} role="region" aria-label="Bank transactions">
+        <table className="w-full text-sm">
+          <thead>
+            <tr>
+              {columns.map((c) => (
+                <th key={c.name} scope="col" className={`py-1 pr-4 font-normal text-fog ${align(c.name)}`}>
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows.map((row, i) => (
+              <tr key={i}>
+                {columns.map((c) => (
+                  <td key={c.name} className={`py-1 pr-4 font-mono text-paper ${align(c.name)}`}>
+                    {formatValue(c.name, String(row[c.name]))}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data.truncated && <p className="text-xs text-fog">Only the newest {data.rows.length} are shown. There were more in these dates.</p>}
+    </div>
+  );
 }
 
 const OUTCOME = {
@@ -87,14 +126,18 @@ export function OrgDecision() {
                     From {fact?.source ?? r.sourceId} · delete by {day.format(new Date(r.deleteAfter))}
                   </span>
                 </div>
-                <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
-                  {Object.entries(r.data).map(([field, value]) => (
-                    <div key={field} className="contents">
-                      <dt className="text-fog">{fact?.fields.find((x) => x.name === field)?.label ?? field}</dt>
-                      <dd className="text-right font-mono text-paper">{formatValue(field, String(value))}</dd>
-                    </div>
-                  ))}
-                </dl>
+                {r.factType === "BANK_TRANSACTIONS" ? (
+                  <TransactionTable data={r.data as Transactions} fields={fact?.fields ?? []} />
+                ) : (
+                  <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
+                    {Object.entries(r.data).map(([field, value]) => (
+                      <div key={field} className="contents">
+                        <dt className="text-fog">{fact?.fields.find((x) => x.name === field)?.label ?? field}</dt>
+                        <dd className="text-right font-mono text-paper">{formatValue(field, String(value))}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </div>
             );
           })}
