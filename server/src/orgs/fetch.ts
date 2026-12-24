@@ -91,6 +91,22 @@ async function askConsentManager(deps: AppDeps, org: Participant, method: string
   return reply;
 }
 
+/** Whether a source sent only what the person agreed to: the fields and, for transactions, the dates. */
+export function withinConsent(
+  data: Record<string, unknown>,
+  item: { factType: FactType; fields: readonly string[] },
+  range: ConsentArtefact["dataRange"],
+): boolean {
+  const agreed = (record: object) => Object.keys(record).every((field) => item.fields.includes(field));
+  if (item.factType !== "BANK_TRANSACTIONS") return agreed(data);
+  if (!range || !Array.isArray(data.rows) || Object.keys(data).some((key) => key !== "rows" && key !== "truncated")) return false;
+  return data.rows.every((row) => {
+    if (typeof row !== "object" || row === null || !agreed(row)) return false;
+    // YYYY-MM-DD sorts as text. Without the date field there's nothing to check it against.
+    return !item.fields.includes("date") || (row.date >= range.from && row.date <= range.to);
+  });
+}
+
 type ItemFetch = { jws: string; artefact: ConsentArtefact; sessionId: string; itemIndex: number; recipient: Recipient };
 
 /** Asks one source for one item, then checks the answer is what was asked for before trusting it. */
@@ -121,7 +137,7 @@ async function fetchItem(
     const plain = open(release.sealed, recipient.privateKey, recipient.nonce, releaseAad(artefact.consentId, sessionId, itemIndex));
     const data = JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
     // A source that sends more than the person agreed to is refused, not trimmed.
-    if (Object.keys(data).some((field) => !item.fields.includes(field))) return { error: "bad_release" };
+    if (!withinConsent(data, item, artefact.dataRange)) return { error: "bad_release" };
     return { data };
   } catch {
     return { error: "bad_release" };
