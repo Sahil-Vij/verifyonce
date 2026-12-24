@@ -79,7 +79,7 @@ Each source publishes a small catalogue of **fact types** (AA calls them FI type
 | address-registry | `ADDRESS` | `line1`, `city`, `state`, `pincode`, `since` |
 | address-registry | `IDENTITY` | `name`, `date_of_birth`, `id_last4` |
 | bank | `BANK_SUMMARY` | `account_type`, `current_balance`, `avg_monthly_balance_6m` |
-| bank | `BANK_TRANSACTIONS` | list of `{date, amount, type, narration}` within a date range |
+| bank | `BANK_TRANSACTIONS` | `{ rows, truncated }`: rows of `{date, amount, type, narration}` within a date range (both ends included), newest first, at most 500 |
 
 Money is in integer paise, and the API sends it as strings, as in tradesim. The seed makes about 20 fake people with consistent records across all three sources, plus a few deliberate mismatches (an address that changed, an income below a scheme's threshold) so the demo has something to show.
 

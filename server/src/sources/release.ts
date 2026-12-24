@@ -1,3 +1,4 @@
+import type pg from "pg";
 import type { AppDeps } from "../app.ts";
 import { verifyArtefact, type ConsentArtefact } from "../platform/artefact.ts";
 import type { Participant } from "../platform/directory.ts";
@@ -23,6 +24,27 @@ export function parseFetchBody(body: unknown): FetchBody | null {
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** The most transactions one release carries. */
+export const MAX_TRANSACTIONS = 500;
+
+/** A person's transactions from the first agreed date to the last, both included, newest first. */
+async function transactionsBetween(pool: pg.Pool, subjectId: unknown, fields: readonly string[], range: { from: string; to: string }) {
+  // Dates and amounts leave as text: a DATE would pick up a time zone and a BIGINT can't go in JSON.
+  // One row over the limit is enough to know there were more.
+  const { rows } = await pool.query(
+    `SELECT to_char(date, 'YYYY-MM-DD') AS date, amount::text AS amount, type, narration
+       FROM bank_transactions
+      WHERE subject_id = $1 AND date BETWEEN $2::date AND $3::date
+      ORDER BY bank_transactions.date DESC, id DESC
+      LIMIT $4`,
+    [subjectId, range.from, range.to, MAX_TRANSACTIONS + 1],
+  );
+  return { rows: rows.slice(0, MAX_TRANSACTIONS).map((row) => pick(row, fields)), truncated: rows.length > MAX_TRANSACTIONS };
+}
+
+const pick = (record: Record<string, unknown>, fields: readonly string[]) =>
+  Object.fromEntries(fields.map((field) => [field, record[field] ?? null]));
 
 /**
  * Releases one item to the org that holds the consent. The artefact says what was agreed; the grant
@@ -59,23 +81,28 @@ export async function releaseItem(deps: AppDeps, source: Participant, caller: Pa
     grant.itemIndex === body.itemIndex &&
     grant.linkRef === item.linkRef &&
     grant.factType === item.factType &&
-    sameList(grant.fields, item.fields);
+    sameList(grant.fields, item.fields) &&
+    grant.dataRange?.from === artefact.dataRange?.from &&
+    grant.dataRange?.to === artefact.dataRange?.to;
   if (!matches) throw new SourceError(502, "bad_grant");
 
   const pool = deps.pools[source.roleId];
   const link = await pool.query("SELECT subject_id, revoked_at FROM links WHERE link_ref = $1", [grant.linkRef]);
   if (!link.rows[0] || link.rows[0].revoked_at) throw new SourceError(410, "link_revoked");
-  const record = await pool.query("SELECT data FROM records WHERE subject_id = $1 AND fact_type = $2", [
-    link.rows[0].subject_id,
-    grant.factType,
-  ]);
-  if (!record.rows[0]) throw new SourceError(404, "no_record");
-
-  const picked = Object.fromEntries(grant.fields.map((field) => [field, record.rows[0].data[field] ?? null]));
+  const subjectId = link.rows[0].subject_id;
+  let released: Record<string, unknown>;
+  if (grant.factType === "BANK_TRANSACTIONS") {
+    if (!grant.dataRange) throw new SourceError(502, "bad_grant");
+    released = await transactionsBetween(pool, subjectId, grant.fields, grant.dataRange);
+  } else {
+    const record = await pool.query("SELECT data FROM records WHERE subject_id = $1 AND fact_type = $2", [subjectId, grant.factType]);
+    if (!record.rows[0]) throw new SourceError(404, "no_record");
+    released = pick(record.rows[0].data, grant.fields);
+  }
   let sealed;
   try {
     sealed = seal(
-      new TextEncoder().encode(JSON.stringify(picked)),
+      new TextEncoder().encode(JSON.stringify(released)),
       Buffer.from(body.recipientPublicKey, "base64url"),
       Buffer.from(body.recipientNonce, "base64url"),
       releaseAad(artefact.consentId, body.sessionId, body.itemIndex),
