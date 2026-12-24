@@ -70,3 +70,29 @@ test("before a fetch it says there's nothing yet", async () => {
   renderDecision();
   expect(await screen.findByText(/nothing has been fetched/i)).toBeInTheDocument();
 });
+
+test("bank transactions show as a table with only the shared columns", async () => {
+  const reply = received({ outcome: "eligible", reasons: [] });
+  const transactions = {
+    factType: "BANK_TRANSACTIONS",
+    sourceId: "src:bank",
+    data: {
+      rows: [
+        { date: "2026-08-31", amount: "2000000" },
+        { date: "2026-06-01", amount: "94050" },
+      ],
+      truncated: true,
+    },
+    receivedAt: "2026-12-23T05:30:00.000Z",
+    deleteAfter: "2027-01-06T05:30:00.000Z",
+  };
+  stubFetch({
+    ...HOUSING_SIGNED_IN,
+    "GET /orgs/housing-scheme/api/consents/c_7": [200, { ...reply[1], received: [transactions] }],
+  });
+  renderDecision();
+  expect((await screen.findAllByRole("columnheader")).map((h) => h.textContent)).toEqual(["Date", "Amount"]);
+  expect(screen.getByRole("cell", { name: "₹20,000" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "₹940.50" })).toBeInTheDocument();
+  expect(screen.getByText(/only the newest 2 are shown/i)).toBeInTheDocument();
+});
