@@ -19,7 +19,7 @@ const PRESETS: Record<string, Partial<Record<FactType, ItemDraft>>> = {
   },
   quicklend: {
     INCOME: ask(true, ["assessment_year", "gross_annual_income"]),
-    BANK_SUMMARY: ask(true, ["current_balance", "avg_monthly_balance_6m"]),
+    BANK_SUMMARY: ask(false, ["current_balance", "avg_monthly_balance_6m"]),
     BANK_TRANSACTIONS: ask(false, ["date", "amount", "type"]),
   },
 };
