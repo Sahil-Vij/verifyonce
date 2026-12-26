@@ -43,6 +43,12 @@ export async function fetchConsent(deps: AppDeps, org: Participant, consentId: s
   }
   if (artefact.consentId !== consentId || artefact.dataConsumer.id !== org.id) throw new FetchError(502, "bad_artefact");
 
+  const declined = artefact.declinedItems.map((i) => i.factType);
+  await deps.pools[org.roleId].query("INSERT INTO fetched_consents (consent_id, declined) VALUES ($1, $2) ON CONFLICT DO NOTHING", [
+    consentId,
+    JSON.stringify(declined),
+  ]);
+
   const session = await askConsentManager(deps, org, "POST", `${consentPath}/fetch-sessions`);
   const sessionId: string = session.body.sessionId;
 
@@ -74,7 +80,7 @@ export async function fetchConsent(deps: AppDeps, org: Participant, consentId: s
     sessionId,
     received: outcomes.filter((o) => o.error === null).map((o) => o.factType),
     failed: outcomes.flatMap((o) => (o.error === null ? [] : [{ factType: o.factType, error: o.error }])),
-    declined: artefact.declinedItems.map((i) => i.factType),
+    declined,
   };
 }
 
