@@ -7,8 +7,9 @@ import { useOrg } from "./OrgShell.tsx";
 
 type Transactions = { rows: Array<Record<string, string>>; truncated: boolean };
 type Received = { factType: string; sourceId: string; data: Record<string, string> | Transactions; receivedAt: string; deleteAfter: string };
-type Decision = { outcome: "eligible" | "not_eligible" | "cannot_decide"; reasons: string[] };
-type View = { consentId: string; received: Received[]; decision: Decision };
+type Loan = { amount: string; months: number; annualRate: number; emi: string; dti: number | null };
+type Decision = { outcome: keyof typeof OUTCOME; reasons: string[]; loan?: Loan };
+type View = { consentId: string; received: Received[]; declined: string[]; decision: Decision };
 
 /** Fields that hold paise as a string. Formatted from BigInt so large amounts don't lose precision. */
 const MONEY = new Set(["gross_annual_income", "current_balance", "avg_monthly_balance_6m", "amount"]);
@@ -18,13 +19,15 @@ const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", y
 const plainDay = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const DIRECTION: Record<string, string> = { CREDIT: "In", DEBIT: "Out" };
 
+function money(value: string): string {
+  const paise = BigInt(value);
+  const whole = paise / 100n;
+  const rest = paise % 100n;
+  return `₹${rupees.format(whole)}${rest === 0n ? "" : `.${String(rest < 0n ? -rest : rest).padStart(2, "0")}`}`;
+}
+
 function formatValue(field: string, value: string): string {
-  if (MONEY.has(field) && /^-?\d+$/.test(value)) {
-    const paise = BigInt(value);
-    const whole = paise / 100n;
-    const rest = paise % 100n;
-    return `₹${rupees.format(whole)}${rest === 0n ? "" : `.${String(rest < 0n ? -rest : rest).padStart(2, "0")}`}`;
-  }
+  if (MONEY.has(field) && /^-?\d+$/.test(value)) return money(value);
   if (field === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return plainDay.format(new Date(value));
   if (field === "type") return DIRECTION[value] ?? value;
   return value;
@@ -70,13 +73,31 @@ function TransactionTable({ data, fields }: { data: Transactions; fields: Fields
   );
 }
 
+const OK = "border-ok/40 bg-ok/10 text-ok";
+const NO = "border-danger/40 bg-danger/10 text-danger";
+const WAIT = "border-accent/40 bg-accent/10 text-accent";
 const OUTCOME = {
-  eligible: { title: "Eligible", tone: "border-ok/40 bg-ok/10 text-ok" },
-  not_eligible: { title: "Not eligible", tone: "border-danger/40 bg-danger/10 text-danger" },
-  cannot_decide: { title: "Can't decide yet", tone: "border-accent/40 bg-accent/10 text-accent" },
+  eligible: { title: "Eligible", tone: OK },
+  not_eligible: { title: "Not eligible", tone: NO },
+  approve: { title: "Approve", tone: OK },
+  refer: { title: "Refer to an underwriter", tone: WAIT },
+  decline: { title: "Decline", tone: NO },
+  cannot_decide: { title: "Can't decide yet", tone: WAIT },
 } as const;
 
-/** What arrived under one consent, in the person's own words, and what the scheme's rule says about it. */
+const HEADING: Record<string, string> = { "housing-scheme": "Housing scheme decision", quicklend: "Loan decision" };
+
+/** The loan the decision is about, so the outcome can be checked against the numbers. */
+function LoanTerms({ loan }: { loan: Loan }) {
+  return (
+    <p className="mt-1 text-sm">
+      {money(loan.amount)} over {loan.months} months at {Math.round(loan.annualRate * 100)}% a year is {money(loan.emi)} a month
+      {loan.dti !== null && `, ${(loan.dti * 100).toFixed(1)}% of their income`}.
+    </p>
+  );
+}
+
+/** What arrived under one consent, in the person's own words, and what the organisation's rule says about it. */
 export function OrgDecision() {
   const { client, slug } = useOrg();
   const { consentId = "" } = useParams();
@@ -110,8 +131,9 @@ export function OrgDecision() {
   return (
     <div className="grid gap-6">
       <section className={`rounded-xl border p-5 ${outcome.tone}`}>
-        <p className="text-xs tracking-wide uppercase opacity-80">Housing scheme decision</p>
+        <p className="text-xs tracking-wide uppercase opacity-80">{HEADING[slug] ?? "Decision"}</p>
         <h2 className="font-condensed text-2xl font-semibold">{outcome.title}</h2>
+        {view.decision.loan && <LoanTerms loan={view.decision.loan} />}
         {view.decision.reasons.length > 0 && (
           <ul className="mt-2 list-disc pl-5 text-sm">
             {view.decision.reasons.map((r) => (
@@ -148,6 +170,11 @@ export function OrgDecision() {
               </div>
             );
           })}
+          {view.declined.length > 0 && (
+            <p className="text-sm text-fog">
+              Not shared: {view.declined.map((d) => FACTS.find((f) => f.factType === d)?.label ?? d).join(", ")}. The person chose to keep this private.
+            </p>
+          )}
         </div>
       </Card>
     </div>

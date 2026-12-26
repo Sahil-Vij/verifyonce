@@ -3,9 +3,14 @@ import type { AppDeps } from "../app.ts";
 import { createAuth } from "../platform/auth/routes.ts";
 import type { Participant } from "../platform/directory.ts";
 import { createOrgFetchRouter } from "./fetch.ts";
-import { createHousingRouter } from "./housing.ts";
+import { decideHousing } from "./housing.ts";
+import { decideLoan } from "./quicklend.ts";
+import { createReceivedRouter, type Decide } from "./received.ts";
 import { createOrgRequestsRouter } from "./requests.ts";
 import { DEMO_STAFF, DEMO_STAFF_PASSWORD } from "./staff.ts";
+
+/** Each org decides with its own rules. */
+const DECIDE: Record<string, Decide> = { "org:housing-scheme": decideHousing, "org:quicklend": decideLoan };
 
 /** One organisation's portal API. The same engine serves every org in the directory. */
 export function createOrgRouter(deps: AppDeps, org: Participant): Router {
@@ -27,7 +32,7 @@ export function createOrgRouter(deps: AppDeps, org: Participant): Router {
   router.get("/api/me", auth.requireAuth, auth.me);
   router.use("/api/requests", createOrgRequestsRouter(deps, org, auth.requireAuth));
   router.use("/api/consents", createOrgFetchRouter(deps, org, auth.requireAuth));
-  // Each org decides with its own rules. Only the housing scheme has them so far; the lender's come with #12.
-  if (org.id === "org:housing-scheme") router.use("/api/consents", createHousingRouter(deps, org, auth.requireAuth));
+  const decide = DECIDE[org.id];
+  if (decide) router.use("/api/consents", createReceivedRouter(deps, org, auth.requireAuth, decide));
   return router;
 }

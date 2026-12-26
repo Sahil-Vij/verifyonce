@@ -30,6 +30,46 @@ export function flows(app: TestApp) {
     return staffToken;
   }
 
+  let lenderToken: string | undefined;
+  async function lenderStaff(): Promise<string> {
+    if (!lenderToken) {
+      const login = await call("POST", "/orgs/quicklend/api/auth/login", { email: "staff@quicklend.example", password: "demo-password-1" });
+      assert.equal(login.status, 200, JSON.stringify(login.body));
+      lenderToken = login.body.accessToken as string;
+    }
+    return lenderToken;
+  }
+
+  /** One of the seeded people who has approved a loan request for their income and, if they share it, their balance. */
+  async function approvedLoan(opts: { person: number; bank: "shared" | "declined" }) {
+    const handle = `loan${opts.person}x${Date.now() % 100000}`;
+    const token = await signUpPerson(app, handle);
+    await link(token, "src:income-tax", `FAKEP${1233 + opts.person}F`);
+    await link(token, "src:bank", `ACCT-${90000000 + opts.person}`);
+    const created = await call(
+      "POST",
+      "/orgs/quicklend/api/requests",
+      {
+        personHandle: handle,
+        purposeCode: "LOAN_UNDERWRITING",
+        items: [
+          { factType: "INCOME", fields: ["gross_annual_income"], required: true },
+          { factType: "BANK_SUMMARY", fields: ["avg_monthly_balance_6m"], required: false },
+        ],
+        fetchType: "ONETIME",
+        maxFetches: 1,
+        durationDays: 30,
+        dataLifeDays: 14,
+      },
+      await lenderStaff(),
+    );
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const choices = opts.bank === "declined" ? [{ itemIndex: 1, include: false }] : [];
+    const approved = await call("POST", `/cm/api/requests/${created.body.requestId}/approve`, { choices }, token);
+    assert.equal(approved.status, 201, JSON.stringify(approved.body));
+    return { consentId: approved.body.consentId as string };
+  }
+
   let people = 0;
   /**
    * A person with income and address linked who has approved a housing request for both.
@@ -72,5 +112,5 @@ export function flows(app: TestApp) {
     return { token, handle, person: n, requestId: created.body.requestId as string, consentId: approved.body.consentId as string };
   }
 
-  return { call, link, housingStaff, approvedConsent };
+  return { call, link, housingStaff, lenderStaff, approvedConsent, approvedLoan };
 }

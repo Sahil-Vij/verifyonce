@@ -33,6 +33,7 @@ const received = (decision: unknown) => [
         deleteAfter: "2027-01-06T05:30:00.000Z",
       },
     ],
+    declined: [],
     decision,
   },
 ] satisfies Reply;
@@ -96,4 +97,35 @@ test("bank transactions show as a table with only the shared columns", async () 
   expect(screen.getByRole("cell", { name: "₹20,000" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "₹940.50" })).toBeInTheDocument();
   expect(screen.getByText(/only the newest 2 are shown/i)).toBeInTheDocument();
+});
+
+const LENDER_SIGNED_IN = {
+  "POST /orgs/quicklend/api/auth/refresh": [200, { accessToken: "staff-token" }],
+  "GET /orgs/quicklend/api/me": [200, { id: "1", email: "staff@quicklend.example", name: "QuickLend underwriter" }],
+  "GET /orgs/quicklend/api/about": [
+    200,
+    { id: "org:quicklend", name: "QuickLend (simulated)", purposes: ["LOAN_UNDERWRITING"], demoLogin: { email: "staff@quicklend.example", password: "demo-password-1" } },
+  ],
+} satisfies Record<string, Reply>;
+
+test("the lender sees the loan terms and which item was kept private", async () => {
+  const reply = received({
+    outcome: "refer",
+    reasons: ["Balance not shared"],
+    loan: { amount: "10000000", months: 12, annualRate: 0.18, emi: "916800", dti: 0.262 },
+  });
+  stubFetch({
+    ...LENDER_SIGNED_IN,
+    "GET /orgs/quicklend/api/consents/c_7": [200, { ...reply[1], received: reply[1].received.slice(0, 1), declined: ["BANK_SUMMARY"] }],
+  });
+  render(
+    <MemoryRouter initialEntries={["/org/quicklend/consents/c_7"]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("heading", { name: /refer to an underwriter/i })).toBeInTheDocument();
+  expect(screen.getByText("Loan decision")).toBeInTheDocument();
+  expect(screen.getByText("₹1,00,000 over 12 months at 18% a year is ₹9,168 a month, 26.2% of their income.")).toBeInTheDocument();
+  expect(screen.getByText("Balance not shared")).toBeInTheDocument();
+  expect(screen.getByText(/^not shared: bank/i)).toBeInTheDocument();
 });

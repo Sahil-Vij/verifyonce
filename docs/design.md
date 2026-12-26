@@ -135,7 +135,7 @@ The person opens the request and sees a consent screen: who is asking, why, each
 - A request must have at least one required item. The consent manager rejects requests with none.
 - If the person lacks a linked source for a required item, Approve is disabled and the screen offers "Link a source" next to that item. A missing optional item is unticked automatically.
 - The signed artefact contains **only the items the person kept**, and records the dropped ones in `declinedItems` (fact type only), so the org knows what was declined rather than missing. The request row keeps the original ask, so request and artefact are separate models.
-- Org decision logic handles declined items explicitly: for example, the lender shows "Eligible on income; balance not shared" instead of failing. The housing scheme only marks optional what its decision doesn't need.
+- Org decision logic handles declined items explicitly: for example, the lender refers the application to an underwriter with "Balance not shared" instead of failing. The organisation notes which items were declined when it fetches, so a bank that was down isn't mistaken for a person keeping their balance private. The housing scheme only marks optional what its decision doesn't need.
 
 On approval, the consent manager builds the artefact, signs it, sets it `ACTIVE`, writes audit entries, and notifies the organisation (Notifications below). The organisation fetches the artefact with `GET /cm/consents/:id`.
 
