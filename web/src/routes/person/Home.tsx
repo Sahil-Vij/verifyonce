@@ -62,6 +62,17 @@ export function Home() {
       </Card>
 
       <Card
+        title="My consents"
+        aside={
+          <RouterLink to="/app/consents" className="text-sm font-medium text-accent hover:underline">
+            See all
+          </RouterLink>
+        }
+      >
+        <p className="text-sm text-fog">See who can use your data, stop them, and check what they've already received.</p>
+      </Card>
+
+      <Card
         title="Linked sources"
         aside={
           <RouterLink to="/app/link" className="text-sm font-medium text-accent hover:underline">

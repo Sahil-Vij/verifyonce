@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { Landing } from "./Landing.tsx";
 import { Home } from "./routes/person/Home.tsx";
 import { LinkSource } from "./routes/person/LinkSource.tsx";
+import { MyConsents } from "./routes/person/MyConsents.tsx";
 import { PersonApp } from "./routes/person/PersonApp.tsx";
 import { ConsentScreen } from "./routes/person/ConsentScreen.tsx";
 import { Inbox } from "./routes/person/Inbox.tsx";
@@ -16,6 +17,7 @@ export function AppRoutes() {
       <Route path="/" element={<Landing />} />
       <Route path="/app" element={<PersonApp />}>
         <Route index element={<Home />} />
+        <Route path="consents" element={<MyConsents />} />
         <Route path="link" element={<LinkSource />} />
         <Route path="requests" element={<Inbox />} />
         <Route path="requests/:id" element={<ConsentScreen />} />
