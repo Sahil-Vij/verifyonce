@@ -3,9 +3,9 @@ import type pg from "pg";
 export type AuditEntry = {
   personId: bigint;
   consentId?: string;
-  /** The participant id that acted, or "person". */
+  /** The participant id that acted, or "person". Expiry is recorded as "cm". */
   actor: string;
-  action: "FETCH_GRANTED";
+  action: "FETCH_GRANTED" | "CONSENT_REVOKED" | "CONSENT_EXPIRED";
   detail: Record<string, unknown>;
 };
 

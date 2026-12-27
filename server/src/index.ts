@@ -1,4 +1,5 @@
 import { createApp } from "./app.ts";
+import { sweepExpired } from "./cm/expiry.ts";
 import { loadConfig } from "./config.ts";
 import { bootstrapRoles, createRolePools, migrateAll } from "./platform/db.ts";
 import { loadDirectory } from "./platform/directory.ts";
@@ -24,6 +25,7 @@ const pools = createRolePools(config.databaseUrl, config.schemaPrefix);
 for (const roleId of ["src_income_tax", "src_address", "src_bank"] as const) await seedSource(pools[roleId], roleId);
 const directory = loadDirectory(config.publicUrl);
 for (const org of directory.participants.filter((p) => p.kind === "org")) await seedStaff(pools[org.roleId], org);
+await sweepExpired(pools.cm, new Date());
 const server = createApp({ pools, directory, keys, auth: { jwtSecret: config.jwtSecret, secureCookies: config.secureCookies } }).listen(config.port, () => {
   console.log(`verifyonce listening on http://localhost:${config.port}`);
 });
