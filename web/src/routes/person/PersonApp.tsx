@@ -7,14 +7,14 @@ function Shell() {
   if (session.state === "loading") return <p className="p-8 text-fog">Loading…</p>;
   if (session.state === "out") return <SignIn />;
   return (
-    <div className="mx-auto grid max-w-3xl gap-6 px-4 py-8">
+    <div className="mx-auto grid max-w-3xl grid-cols-1 gap-6 px-4 py-8">
       <header className="flex items-center justify-between gap-4">
         <Link to="/app" className="font-condensed text-xl font-semibold text-paper">
           verifyonce
         </Link>
-        <div className="flex items-center gap-4 text-sm">
-          <span className="text-fog">{session.person.handle}@verifyonce</span>
-          <button onClick={() => void signOut()} className="text-fog hover:text-paper">
+        <div className="flex min-w-0 items-center gap-4 text-sm">
+          <span className="truncate text-fog">{session.person.handle}@verifyonce</span>
+          <button onClick={() => void signOut()} className="shrink-0 text-fog hover:text-paper">
             Sign out
           </button>
         </div>

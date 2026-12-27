@@ -1,12 +1,12 @@
 import express, { type Router } from "express";
 import { decodeJwt } from "jose";
-import type pg from "pg";
 import type { AppDeps } from "../app.ts";
 import type { ConsentArtefact } from "../platform/artefact.ts";
 import type { Participant } from "../platform/directory.ts";
 import { signGrant } from "../platform/grant.ts";
 import { writeAudit } from "./audit.ts";
 import { newId } from "./ids.ts";
+import { inTransaction } from "./transaction.ts";
 
 export const SESSION_TTL_MS = 5 * 60_000;
 
@@ -27,21 +27,6 @@ function blocked(c: ConsentState, now: Date, opening: boolean): string | null {
   if (opening && (c.status === "EXHAUSTED" || c.fetch_count >= c.max_fetches)) return "consent_exhausted";
   if (c.status !== "ACTIVE" && c.status !== "EXHAUSTED") return "consent_not_active";
   return null;
-}
-
-async function inTransaction<T>(pool: pg.Pool, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await fn(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
 }
 
 class Refusal {

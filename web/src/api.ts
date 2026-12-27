@@ -103,6 +103,24 @@ export type RequestSummary = {
   createdAt: string;
 };
 
+export type Consent = {
+  id: string;
+  requestId: string;
+  orgId: string;
+  orgName: string;
+  purpose: { code: string; text: string };
+  status: "ACTIVE" | "REVOKED" | "EXPIRED" | "EXHAUSTED";
+  items: Array<{ factType: string; label: string; fields: Array<{ name: string; label: string }> }>;
+  declinedItems: Array<{ factType: string; label: string }>;
+  fetchCount: number;
+  maxFetches: number;
+  approvedAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  lastReceivedAt: string | null;
+  deleteBy: string | null;
+};
+
 export type RequestDetail = RequestSummary & {
   fetchType: "ONETIME" | "ON_DEMAND";
   maxFetches: number;
