@@ -1,8 +1,11 @@
+import { AnimatePresence, LayoutGroup } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router";
 import { personApi, type Consent } from "../../api.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Card, ErrorNote } from "../../ui/Card.tsx";
+import { useMotionReady } from "../../ui/Motion.tsx";
 
 const dateFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const day = (iso: string) => dateFmt.format(new Date(iso));
@@ -23,6 +26,7 @@ function endedText(c: Consent): string {
 }
 
 function ConsentCard({ c, onRevoke }: { c: Consent; onRevoke?: () => Promise<void> }) {
+  const motionReady = useMotionReady();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -40,7 +44,8 @@ function ConsentCard({ c, onRevoke }: { c: Consent; onRevoke?: () => Promise<voi
   }
 
   return (
-    <li aria-label={org} className="grid gap-2 py-4 first:pt-0 last:pb-0">
+    // Same layoutId in both lists, so a revoked consent slides from Active to Past.
+    <m.li layout="position" layoutId={c.id} aria-label={org} className="grid gap-2 py-4 first:pt-0 last:pb-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-paper">{org}</p>
@@ -68,23 +73,34 @@ function ConsentCard({ c, onRevoke }: { c: Consent; onRevoke?: () => Promise<voi
         {onRevoke ? `Until ${day(c.expiresAt)}` : endedText(c)}. Fetched {c.fetchCount} of {c.maxFetches} {c.maxFetches === 1 ? "time" : "times"}.
       </p>
       <p className="text-sm text-paper">{receivedText(c)}</p>
-      {asking && (
-        <div className="grid gap-3 rounded-lg border border-rule bg-ink/40 p-4">
-          <p className="text-sm text-paper">
-            {org} won't be able to use this consent to get your data again. {c.lastReceivedAt ? "This doesn't take back what they already have." : ""}
-          </p>
-          {error && <ErrorNote>Couldn't revoke this. Try again.</ErrorNote>}
-          <div className="flex gap-3">
-            <Button onClick={() => void revoke()} disabled={busy}>
-              {busy ? "Revoking…" : "Yes, revoke"}
-            </Button>
-            <Button variant="quiet" onClick={() => setAsking(false)} disabled={busy}>
-              Keep it
-            </Button>
-          </div>
-        </div>
-      )}
-    </li>
+      <AnimatePresence initial={false}>
+        {asking && (
+          <m.div
+            key="confirm"
+            initial={motionReady ? { height: 0, opacity: 0 } : false}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="overflow-hidden"
+          >
+            <div className="grid gap-3 rounded-lg border border-rule bg-ink/40 p-4">
+              <p className="text-sm text-paper">
+                {org} won't be able to use this consent to get your data again. {c.lastReceivedAt ? "This doesn't take back what they already have." : ""}
+              </p>
+              {error && <ErrorNote>Couldn't revoke this. Try again.</ErrorNote>}
+              <div className="flex gap-3">
+                <Button onClick={() => void revoke()} disabled={busy}>
+                  {busy ? "Revoking…" : "Yes, revoke"}
+                </Button>
+                <Button variant="quiet" onClick={() => setAsking(false)} disabled={busy}>
+                  Keep it
+                </Button>
+              </div>
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
+    </m.li>
   );
 }
 
@@ -122,7 +138,7 @@ export function MyConsents() {
       {active === null ? (
         !error && <p className="text-sm text-fog">Loading…</p>
       ) : (
-        <>
+        <LayoutGroup>
           <Card title="Active">
             {active.length === 0 ? (
               <p className="text-sm text-fog">Nobody can get your data right now.</p>
@@ -134,18 +150,20 @@ export function MyConsents() {
               </ul>
             )}
           </Card>
-          <Card title="Past">
-            {past.length === 0 ? (
-              <p className="text-sm text-fog">Consents you revoke, and ones that run out, are kept here.</p>
-            ) : (
-              <ul aria-label="Past consents" className="divide-y divide-rule">
-                {past.map((c) => (
-                  <ConsentCard key={c.id} c={c} />
-                ))}
-              </ul>
-            )}
-          </Card>
-        </>
+          <m.div layout="position">
+            <Card title="Past">
+              {past.length === 0 ? (
+                <p className="text-sm text-fog">Consents you revoke, and ones that run out, are kept here.</p>
+              ) : (
+                <ul aria-label="Past consents" className="divide-y divide-rule">
+                  {past.map((c) => (
+                    <ConsentCard key={c.id} c={c} />
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </m.div>
+        </LayoutGroup>
       )}
     </div>
   );
