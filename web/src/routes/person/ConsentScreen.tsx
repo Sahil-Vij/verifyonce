@@ -1,8 +1,10 @@
+import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router";
 import { ApiError, personApi, type RequestDetail } from "../../api.ts";
 import { Button } from "../../ui/Button.tsx";
 import { ErrorNote } from "../../ui/Card.tsx";
+import { useMotionReady } from "../../ui/Motion.tsx";
 import { Simulated } from "../../ui/Simulated.tsx";
 
 const DAY = 86_400_000;
@@ -23,6 +25,7 @@ type Pick = { include: boolean; linkId?: string };
 
 export function ConsentScreen() {
   const { id = "" } = useParams();
+  const motionReady = useMotionReady();
   const [request, setRequest] = useState<RequestDetail | null>(null);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +54,11 @@ export function ConsentScreen() {
   ).size;
   const now = Date.now();
   const fetches = request.fetchType === "ONETIME" ? "once" : `up to ${request.maxFetches} times`;
+
+  const willSee =
+    fieldCount === 0
+      ? `${org} won't see anything unless you link a source.`
+      : `${org} will see ${count(fieldCount, "detail")} from ${count(sourceCount, "source")}, ${fetches}. They must delete ${fieldCount === 1 ? "it" : "them"} within ${request.dataLifeDays} days.`;
 
   async function answer(kind: "approve" | "reject") {
     setBusy(true);
@@ -87,9 +95,10 @@ export function ConsentScreen() {
         </p>
         {pending && (
           <p className="max-w-[62ch] border-l-2 border-accent pl-4 text-lg leading-relaxed text-paper">
-            {fieldCount === 0
-              ? `${org} won't see anything unless you link a source.`
-              : `${org} will see ${count(fieldCount, "detail")} from ${count(sourceCount, "source")}, ${fetches}. They must delete ${fieldCount === 1 ? "it" : "them"} within ${request.dataLifeDays} days.`}
+            {/* The new key replays the entrance when an item is ticked on or off. */}
+            <m.span key={willSee} initial={motionReady ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="block">
+              {willSee}
+            </m.span>
           </p>
         )}
       </header>

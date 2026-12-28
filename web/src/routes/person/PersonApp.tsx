@@ -1,4 +1,5 @@
 import { Link, Outlet } from "react-router";
+import { Motion } from "../../ui/Motion.tsx";
 import { PersonSessionProvider, usePersonSession } from "./session.tsx";
 import { SignIn } from "./SignIn.tsx";
 
@@ -28,7 +29,9 @@ function Shell() {
 export function PersonApp() {
   return (
     <PersonSessionProvider>
-      <Shell />
+      <Motion>
+        <Shell />
+      </Motion>
     </PersonSessionProvider>
   );
 }
