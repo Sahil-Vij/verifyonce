@@ -2,6 +2,7 @@ import express, { type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import { createAuth } from "../platform/auth/routes.ts";
 import type { Participant } from "../platform/directory.ts";
+import { createEventsHandler } from "./events.ts";
 import { createOrgFetchRouter } from "./fetch.ts";
 import { decideHousing } from "./housing.ts";
 import { decideLoan } from "./quicklend.ts";
@@ -32,6 +33,7 @@ export function createOrgRouter(deps: AppDeps, org: Participant): Router {
   router.get("/api/me", auth.requireAuth, auth.me);
   router.use("/api/requests", createOrgRequestsRouter(deps, org, auth.requireAuth));
   router.use("/api/consents", createOrgFetchRouter(deps, org, auth.requireAuth));
+  if (org.webhookPath) router.post(org.webhookPath, deps.requireSigned(org.roleId, { from: ["cm"] }), createEventsHandler(deps.pools[org.roleId]));
   const decide = DECIDE[org.id];
   if (decide) router.use("/api/consents", createReceivedRouter(deps, org, auth.requireAuth, decide));
   return router;

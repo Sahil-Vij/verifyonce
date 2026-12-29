@@ -4,6 +4,7 @@ import type { AppDeps } from "../app.ts";
 import type { ConsentArtefact } from "../platform/artefact.ts";
 import { FACT_LABELS, FIELD_LABELS } from "../platform/catalogue.ts";
 import { writeAudit } from "./audit.ts";
+import { writeOutbox } from "./outbox.ts";
 import { inTransaction } from "./transaction.ts";
 
 const DAY_MS = 86_400_000;
@@ -79,20 +80,23 @@ export function createMyConsentsRouter(deps: AppDeps, identify: RequestHandler):
     const now = new Date(deps.now());
     const status = await inTransaction(pool, async (client) => {
       // Waits for a grant being written (it holds FOR SHARE), and any grant after this commit is refused.
-      const { rows } = await client.query<{ status: string; consent_expiry: Date }>(
-        "SELECT status, consent_expiry FROM consents WHERE id = $1 AND person_id = $2 FOR UPDATE",
+      const { rows } = await client.query<{ status: string; consent_expiry: Date; org_id: string; request_id: string }>(
+        "SELECT status, consent_expiry, org_id, request_id FROM consents WHERE id = $1 AND person_id = $2 FOR UPDATE",
         [consentId, personId],
       );
       const consent = rows[0];
       if (!consent) return null;
       if (consent.status !== "ACTIVE") return consent.status;
+      const news = { orgId: consent.org_id, requestId: consent.request_id, consentId };
       if (consent.consent_expiry <= now) {
         await client.query("UPDATE consents SET status = 'EXPIRED' WHERE id = $1", [consentId]);
         await writeAudit(client, { personId, consentId, actor: "cm", action: "CONSENT_EXPIRED", detail: {} });
+        await writeOutbox(client, { ...news, type: "consent.expired" }, now);
         return "EXPIRED";
       }
       await client.query("UPDATE consents SET status = 'REVOKED', revoked_at = $2 WHERE id = $1", [consentId, now]);
       await writeAudit(client, { personId, consentId, actor: "person", action: "CONSENT_REVOKED", detail: {} });
+      await writeOutbox(client, { ...news, type: "consent.revoked" }, now);
       return "REVOKED";
     });
     if (status === null) return void res.status(404).json({ error: "not_found" });

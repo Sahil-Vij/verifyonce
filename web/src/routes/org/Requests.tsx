@@ -30,6 +30,8 @@ const STATUS: Record<string, { text: string; tone: string }> = {
   PENDING: { text: "Waiting for an answer", tone: "text-fog" },
   APPROVED: { text: "Approved", tone: "text-ok" },
   REJECTED: { text: "Declined", tone: "text-danger" },
+  REVOKED: { text: "Withdrawn", tone: "text-danger" },
+  EXPIRED: { text: "Expired", tone: "text-fog" },
 };
 
 const FETCH_ERRORS: Record<string, string> = {
@@ -97,6 +99,12 @@ function RequestRow({ request: r }: { request: SentRequest }) {
     }
   }
 
+  const seeData = r.consentId && (
+    <RouterLink to={`/org/${slug}/consents/${encodeURIComponent(r.consentId)}`} className="justify-self-start text-sm font-medium text-accent hover:underline">
+      See the data and decision
+    </RouterLink>
+  );
+
   return (
     <li className="grid gap-1 py-3">
       <div className="flex items-center justify-between gap-3">
@@ -124,13 +132,11 @@ function RequestRow({ request: r }: { request: SentRequest }) {
           )}
           {error && <ErrorNote>{error}</ErrorNote>}
           {/* A used-up consent may still have data from earlier. */}
-          {(result || error) && (
-            <RouterLink to={`/org/${slug}/consents/${encodeURIComponent(r.consentId)}`} className="text-sm font-medium text-accent hover:underline">
-              See the data and decision
-            </RouterLink>
-          )}
+          {(result || error) && seeData}
         </div>
       )}
+      {/* Nothing more can be fetched, but the org may still hold what it received earlier. */}
+      {(r.status === "REVOKED" || r.status === "EXPIRED") && seeData}
     </li>
   );
 }

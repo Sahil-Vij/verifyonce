@@ -76,3 +76,14 @@ test("a rejected request says so and offers nothing to fetch", async () => {
   expect(await screen.findByText(/declined/i)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /fetch/i })).toBeNull();
 });
+
+test("a withdrawn consent can't be fetched, but earlier data is still reachable", async () => {
+  stubFetch({
+    ...HOUSING_SIGNED_IN,
+    "GET /orgs/housing-scheme/api/requests": [200, { requests: [request("cr_4", "kabir", "REVOKED", "c_9")] }],
+  });
+  renderRequests();
+  expect(await screen.findByText("Withdrawn")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /fetch/i })).toBeNull();
+  expect(screen.getByRole("link", { name: /see the data and decision/i })).toHaveAttribute("href", "/org/housing-scheme/consents/c_9");
+});
