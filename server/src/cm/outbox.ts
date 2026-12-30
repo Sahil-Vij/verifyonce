@@ -10,8 +10,13 @@ export type OutboxEvent = {
   consentId: string | null;
 };
 
-/** Queues news for an org in the caller's transaction, so it's saved exactly when the change is. */
+/**
+ * Queues news for an org in the caller's transaction, so it's saved exactly when the change is. Writers
+ * take turns until they commit, so ids become visible in order. Otherwise event 6 could show up before
+ * event 5, and an org reading "everything after 6" would never see 5. Call it last in a transaction.
+ */
 export async function writeOutbox(client: pg.PoolClient, event: OutboxEvent, now: Date): Promise<void> {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('cm.outbox'))");
   await client.query(
     `INSERT INTO outbox (org_id, type, request_id, consent_id, created_at, next_attempt_at)
      VALUES ($1, $2, $3, $4, $5, $5)`,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { sweepExpired } from "../src/cm/expiry.ts";
-import { deliverDue } from "../src/cm/outbox.ts";
+import { deliverDue, writeOutbox } from "../src/cm/outbox.ts";
 import type { Sender } from "../src/platform/signing.ts";
 import { skipWithoutDb } from "./db.ts";
 import { flows } from "./flows.ts";
@@ -128,6 +128,28 @@ describe("telling orgs about their consents", { skip: skipWithoutDb }, () => {
       assert.equal(sent, 1);
       assert.deepEqual(delivered.sort(), [0, 1]);
     });
+  });
+
+  test("events are saved in id order, so a reader can't step over one", async () => {
+    const { requestId, consentId } = await f.approvedConsent({ maxFetches: 3 });
+    const event = { orgId: "org:housing-scheme", type: "consent.revoked", requestId, consentId } as const;
+    const [first, second] = await Promise.all([cm().connect(), cm().connect()]);
+    try {
+      await first.query("BEGIN");
+      await second.query("BEGIN");
+      await writeOutbox(first, event, new Date());
+      let written = false;
+      const waiting = writeOutbox(second, event, new Date()).then(() => (written = true));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      assert.equal(written, false, "the second waits for the first to commit");
+      await first.query("COMMIT");
+      await waiting;
+      await second.query("COMMIT");
+    } finally {
+      // Closed rather than reused, so a failed assertion can't leave a transaction open in the pool.
+      first.release(true);
+      second.release(true);
+    }
   });
 
   describe("the org's webhook", () => {
