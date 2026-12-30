@@ -152,6 +152,51 @@ describe("telling orgs about their consents", { skip: skipWithoutDb }, () => {
     }
   });
 
+  describe("the events feed", () => {
+    const feed = (query = "", from: "org_housing" | "org_quicklend" = "org_housing") => app.send(from, "cm", "GET", `/events${query}`);
+    const latest = async () => String((await cm().query("SELECT coalesce(max(id), 0) AS id FROM outbox")).rows[0].id);
+
+    test("returns every event, delivered or not", async () => {
+      const start = await latest();
+      const c = await f.approvedConsent({ maxFetches: 3 });
+      await revoke(c);
+      await until(async () => (await events(c.requestId)).every((e) => e.delivered_at));
+      await cm().query("UPDATE outbox SET delivered_at = NULL, attempts = 9, next_attempt_at = now() + interval '1 hour' WHERE request_id = $1", [c.requestId]);
+      const { status, body } = await feed(`?after=${start}`);
+      assert.equal(status, 200);
+      assert.deepEqual(body.events.map((e: any) => [e.type, e.requestId, e.consentId]), [
+        ["consent.approved", c.requestId, c.consentId],
+        ["consent.revoked", c.requestId, c.consentId],
+      ]);
+      assert.equal(body.next, body.events[1].id);
+    });
+
+    test("pages through with after and limit", async () => {
+      const start = await latest();
+      const c = await f.approvedConsent({ maxFetches: 3 });
+      await revoke(c);
+      const one = (await feed(`?after=${start}&limit=1`)).body;
+      const two = (await feed(`?after=${one.next}&limit=1`)).body;
+      assert.deepEqual([one, two].map((page) => page.events.map((e: any) => e.type)), [["consent.approved"], ["consent.revoked"]]);
+      assert.deepEqual((await feed(`?after=${two.next}`)).body, { events: [], next: two.next });
+    });
+
+    test("an org only sees its own", async () => {
+      const start = await latest();
+      await f.approvedConsent({ maxFetches: 3 });
+      assert.deepEqual((await feed(`?after=${start}`, "org_quicklend")).body.events, []);
+      assert.equal((await feed(`?after=${start}`)).body.events.length, 1);
+    });
+
+    test("needs a signature and sensible numbers", async () => {
+      assert.equal((await f.call("GET", "/cm/events")).status, 401);
+      for (const query of ["?after=abc", "?after=-1", "?after=1&after=2", "?limit=0", "?limit=101", "?limit=ten"]) {
+        assert.equal((await feed(query)).status, 400, query);
+      }
+      assert.equal((await feed()).status, 200);
+    });
+  });
+
   describe("the org's webhook", () => {
     test("a late approval doesn't undo a revoke", async () => {
       const { requestId, consentId } = await f.approvedConsent({ maxFetches: 3 });
