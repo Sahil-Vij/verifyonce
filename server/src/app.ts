@@ -3,6 +3,7 @@ import type pg from "pg";
 import type { Directory } from "./platform/directory.ts";
 import { jwks, type SigningKeys } from "./platform/keys.ts";
 import type { RoleId } from "./platform/roles.ts";
+import { createAuditRouter } from "./cm/audit.ts";
 import { createApprovalRouter, createConsentRouter } from "./cm/consents.ts";
 import { createEventsFeedRouter } from "./cm/events-feed.ts";
 import { sweepOnRequest } from "./cm/expiry.ts";
@@ -97,6 +98,7 @@ export function createApp({ pools, directory, keys, auth, now = Date.now, extend
   app.use("/cm", createConsentRouter(deps));
   app.use("/cm", createSessionRouter(deps));
   app.use("/cm", createEventsFeedRouter(deps));
+  app.use("/cm", createAuditRouter(pools.cm));
   for (const participant of directory.participants) {
     if (participant.kind === "org") app.use(participant.path, createOrgRouter(deps, participant));
   }

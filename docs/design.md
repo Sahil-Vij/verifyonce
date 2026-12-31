@@ -191,7 +191,7 @@ This is a deliberately small version of hookrelay. The README links to hookrelay
 
 Every consent request, approval, rejection, fetch grant, revocation, expiry, source link and unlink is written to `cm.audit_log`. The table is **append-only**: the app's DB role has `INSERT` and `SELECT` only, and a trigger rejects `UPDATE` and `DELETE`.
 
-Rows are **hash-chained**: each row stores `hash = SHA-256(prev_hash || canonical JSON of the row)`. `GET /cm/audit/verify` recomputes the chain and reports the first break. The person's "Activity" page shows their own entries in plain words. The verify endpoint and a test show that editing a row directly in SQL (as a superuser) is detected.
+Rows are **hash-chained**: each row stores `hash = SHA-256(prev_hash || canonical JSON of the row)`. A trigger does this, so no code path can skip it, and an advisory lock makes writers take turns so the chain never forks. `GET /cm/audit/verify` recomputes the chain and reports the first break. It can't tell if the newest entries were removed or the whole chain was rewritten, so it also returns the entry count and the latest hash for anyone who wants to keep a copy. The person's "Activity" page shows their own entries in plain words. The verify endpoint and a test show that editing a row directly in SQL (as a superuser) is detected.
 
 Entries never contain data values, only who, what, which fields, when and which consent.
 
