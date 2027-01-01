@@ -1,5 +1,7 @@
 import express, { type RequestHandler, type Router } from "express";
 import type { AppDeps } from "../app.ts";
+import { writeAudit } from "./audit.ts";
+import { inTransaction } from "./transaction.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isText = (v: unknown, max = 64): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
@@ -60,12 +62,16 @@ export function createLinksRouter(deps: AppDeps, identify: RequestHandler): Rout
     if (reply.status !== 200) return void res.status(reply.status).json({ error: reply.body?.error ?? "source_error" });
 
     try {
-      const { rows } = await pool.query(
-        "INSERT INTO links (person_id, source_id, link_ref, hint) VALUES ($1, $2, $3, $4) RETURNING id",
-        [personId, attempt.source_id, reply.body.linkRef, reply.body.hint],
-      );
-      await pool.query("DELETE FROM link_attempts WHERE id = $1", [attemptId]);
-      res.status(201).json({ id: String(rows[0].id), sourceId: attempt.source_id, sourceName: sourceName(attempt.source_id), hint: reply.body.hint });
+      const linkId = await inTransaction(pool, async (client) => {
+        const { rows } = await client.query(
+          "INSERT INTO links (person_id, source_id, link_ref, hint) VALUES ($1, $2, $3, $4) RETURNING id",
+          [personId, attempt.source_id, reply.body.linkRef, reply.body.hint],
+        );
+        await client.query("DELETE FROM link_attempts WHERE id = $1", [attemptId]);
+        await writeAudit(client, { personId, actor: "person", action: "SOURCE_LINKED", detail: { sourceId: attempt.source_id } });
+        return String(rows[0].id);
+      });
+      res.status(201).json({ id: linkId, sourceId: attempt.source_id, sourceName: sourceName(attempt.source_id), hint: reply.body.hint });
     } catch (err) {
       if ((err as { code?: string }).code !== "23505") throw err;
       // Two confirms raced for the same source: keep the first link and withdraw the new one at the source.
@@ -86,16 +92,21 @@ export function createLinksRouter(deps: AppDeps, identify: RequestHandler): Rout
 
   router.delete("/:id", async (req, res) => {
     if (!/^\d{1,18}$/.test(req.params.id)) return void res.status(404).json({ error: "not_found" });
+    const personId = res.locals.userId as bigint;
     const { rows } = await pool.query(
       "SELECT source_id, link_ref FROM links WHERE id = $1 AND person_id = $2 AND unlinked_at IS NULL",
-      [req.params.id, res.locals.userId],
+      [req.params.id, personId],
     );
     const link = rows[0];
     if (!link) return void res.status(404).json({ error: "not_found" });
     // The source must stop honouring the reference before we call it unlinked.
     const reply = await callSource(link.source_id, "/link/revoke", { linkRef: link.link_ref });
     if (reply.status !== 204) return void res.status(502).json({ error: "source_unavailable" });
-    await pool.query("UPDATE links SET unlinked_at = now() WHERE id = $1", [req.params.id]);
+    await inTransaction(pool, async (client) => {
+      // A double click gets here twice. Only the one that changes the row is logged.
+      const changed = await client.query("UPDATE links SET unlinked_at = now() WHERE id = $1 AND unlinked_at IS NULL", [req.params.id]);
+      if (changed.rowCount) await writeAudit(client, { personId, actor: "person", action: "SOURCE_UNLINKED", detail: { sourceId: link.source_id } });
+    });
     res.status(204).end();
   });
 

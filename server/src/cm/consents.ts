@@ -2,6 +2,7 @@ import express, { type RequestHandler, type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import { signArtefact } from "../platform/artefact.ts";
 import type { Participant } from "../platform/directory.ts";
+import { writeAudit } from "./audit.ts";
 import { buildArtefact, parseChoices, type LiveLink, type StoredRequest } from "./artefact.ts";
 import { newId } from "./ids.ts";
 import { writeOutbox } from "./outbox.ts";
@@ -67,14 +68,28 @@ export function createApprovalRouter(deps: AppDeps, identify: RequestHandler): R
         [consentId, request.id, jws, request.org_id, personId, artefact.consentStart, artefact.consentExpiry, artefact.maxFetches],
       );
       await client.query("UPDATE consent_requests SET status = 'APPROVED', decided_at = now() WHERE id = $1", [request.id]);
+      await writeAudit(client, {
+        personId,
+        consentId,
+        actor: "person",
+        action: "CONSENT_APPROVED",
+        detail: {
+          requestId: request.id,
+          orgId: request.org_id,
+          items: artefact.items.map(({ source, factType, fields }) => ({ source, factType, fields })),
+          declinedItems: artefact.declinedItems,
+        },
+      });
       await writeOutbox(client, { orgId: request.org_id, type: "consent.approved", requestId: request.id, consentId }, new Date(deps.now()));
       return { status: 201, body: { consentId } };
     });
   });
 
   router.post("/:id/reject", async (req, res) => {
-    await withPendingRequest(res.locals.userId as bigint, req.params.id, res, async (client, request) => {
+    const personId = res.locals.userId as bigint;
+    await withPendingRequest(personId, req.params.id, res, async (client, request) => {
       await client.query("UPDATE consent_requests SET status = 'REJECTED', decided_at = now() WHERE id = $1", [request.id]);
+      await writeAudit(client, { personId, actor: "person", action: "CONSENT_REJECTED", detail: { requestId: request.id, orgId: request.org_id } });
       await writeOutbox(client, { orgId: request.org_id, type: "consent.rejected", requestId: request.id, consentId: null }, new Date(deps.now()));
       return { status: 204 };
     });

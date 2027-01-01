@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { verifyChain, writeAudit } from "../src/cm/audit.ts";
+import express from "express";
+import type pg from "pg";
+import { createAuditRouter, verifyChain, writeAudit } from "../src/cm/audit.ts";
 import { inTransaction } from "../src/cm/transaction.ts";
 import { skipWithoutDb } from "./db.ts";
 import { signUpPerson, startTestApp, type TestApp } from "./harness.ts";
@@ -110,13 +114,46 @@ describe("audit log", { skip: skipWithoutDb }, () => {
     }
   });
 
-  test("anyone can ask whether the log is intact", async () => {
-    await write();
+  test("anyone can ask whether the log is intact, and the answer is kept for 10 seconds", async () => {
     const check = async () => (await fetch(`${app.url}/cm/audit/verify`)).json();
-    const good = await check();
-    assert.deepEqual({ ...good, head: null }, { ok: true, count: 1, head: null });
-    const [id] = await ids();
-    await tamper("UPDATE audit_log SET action = 'CONSENT_EXPIRED' WHERE id = $1", [id]);
-    assert.deepEqual(await check(), { ok: false, brokenAt: String(id) });
+    const start = Date.now();
+    try {
+      app.clock.now = start;
+      await write();
+      const good = await check();
+      assert.deepEqual({ ...good, head: null }, { ok: true, count: 1, head: null });
+      const [id] = await ids();
+      await tamper("UPDATE audit_log SET action = 'CONSENT_EXPIRED' WHERE id = $1", [id]);
+      app.clock.now = start + 9_999;
+      assert.deepEqual(await check(), good);
+      app.clock.now = start + 10_000;
+      assert.deepEqual(await check(), { ok: false, brokenAt: String(id) });
+    } finally {
+      app.clock.now = null;
+    }
+  });
+
+  test("a check that fails isn't kept", async () => {
+    let calls = 0;
+    const pool = {
+      query: async () => {
+        if (++calls === 1) throw new Error("database is down");
+        return { rows: [{ count: 0n, head: null, broken_at: null }] };
+      },
+    } as unknown as pg.Pool;
+    const server = express()
+      .use(createAuditRouter(pool, Date.now))
+      .use(((_err, _req, res, _next) => void res.status(500).end()) as express.ErrorRequestHandler)
+      .listen(0);
+    try {
+      await once(server, "listening");
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/audit/verify`;
+      const statuses = [(await fetch(url)).status, (await fetch(url)).status, (await fetch(url)).status];
+      assert.deepEqual(statuses, [500, 200, 200]);
+      assert.equal(calls, 2);
+    } finally {
+      server.close();
+      server.closeAllConnections();
+    }
   });
 });

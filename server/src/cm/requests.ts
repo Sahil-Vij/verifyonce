@@ -2,8 +2,10 @@ import express, { type RequestHandler, type Router } from "express";
 import type { AppDeps } from "../app.ts";
 import { FACT_LABELS, FIELD_LABELS, sourcesFor, type FactType } from "../platform/catalogue.ts";
 import type { Participant } from "../platform/directory.ts";
+import { writeAudit } from "./audit.ts";
 import { newId } from "./ids.ts";
 import { PURPOSES, type PurposeCode } from "./purposes.ts";
+import { inTransaction } from "./transaction.ts";
 import { validateConsentRequest, type RequestItem } from "./validate-request.ts";
 
 
@@ -35,12 +37,21 @@ export function createConsentRequestRouter(deps: AppDeps): Router {
     if (!person.rowCount) return void res.status(404).json({ error: "unknown_person", detail: `no person with handle ${r.personHandle}` });
 
     const id = newId("cr", deps.now());
-    await deps.pools.cm.query(
-      `INSERT INTO consent_requests
-         (id, org_id, person_id, purpose_code, items, fetch_type, max_fetches, duration_days, data_life_days, data_range)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [id, org.id, person.rows[0].id, r.purposeCode, JSON.stringify(r.items), r.fetchType, r.maxFetches, r.durationDays, r.dataLifeDays, r.dataRange && JSON.stringify(r.dataRange)],
-    );
+    const personId = person.rows[0].id as bigint;
+    await inTransaction(deps.pools.cm, async (client) => {
+      await client.query(
+        `INSERT INTO consent_requests
+           (id, org_id, person_id, purpose_code, items, fetch_type, max_fetches, duration_days, data_life_days, data_range)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [id, org.id, personId, r.purposeCode, JSON.stringify(r.items), r.fetchType, r.maxFetches, r.durationDays, r.dataLifeDays, r.dataRange && JSON.stringify(r.dataRange)],
+      );
+      await writeAudit(client, {
+        personId,
+        actor: org.id,
+        action: "REQUEST_RECEIVED",
+        detail: { requestId: id, purposeCode: r.purposeCode, items: r.items.map(({ factType, fields }) => ({ factType, fields })) },
+      });
+    });
     res.status(201).json({ requestId: id, personHandle: person.rows[0].handle });
   });
 

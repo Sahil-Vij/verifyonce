@@ -14,7 +14,7 @@ describe("revoking and expiry", { skip: skipWithoutDb }, () => {
   const openSession = (consentId: string) => app.send("org_housing", "cm", "POST", `/consents/${consentId}/fetch-sessions`);
   const grant = (sessionId: string) => app.send("src_income_tax", "cm", "POST", `/fetch-sessions/${sessionId}/grant`, { itemIndex: 0 });
   const actions = async (consentId: string) =>
-    (await app.env.pools.cm.query("SELECT actor, action FROM audit_log WHERE consent_id = $1 ORDER BY id", [consentId])).rows.map((r) => `${r.actor} ${r.action}`);
+    (await app.env.pools.cm.query("SELECT actor, action FROM audit_log WHERE consent_id = $1 AND action <> 'CONSENT_APPROVED' ORDER BY id", [consentId])).rows.map((r) => `${r.actor} ${r.action}`);
   const expire = (consentId: string) =>
     app.env.pools.cm.query("UPDATE consents SET consent_start = now() - interval '31 days', consent_expiry = now() - interval '1 day' WHERE id = $1", [consentId]);
 
