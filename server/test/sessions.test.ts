@@ -75,7 +75,7 @@ describe("fetch sessions and grants", { skip: skipWithoutDb }, () => {
     const link = await app.env.pools.cm.query("SELECT link_ref FROM links WHERE source_id = 'src:income-tax' ORDER BY id DESC LIMIT 1");
     assert.equal(claims.linkRef, link.rows[0].link_ref);
 
-    const audit = await app.env.pools.cm.query("SELECT actor, action, detail FROM audit_log WHERE consent_id = $1 ORDER BY id", [consentId]);
+    const audit = await app.env.pools.cm.query("SELECT actor, action, detail FROM audit_log WHERE consent_id = $1 AND action = 'FETCH_GRANTED' ORDER BY id", [consentId]);
     assert.deepEqual(audit.rows, [
       { actor: "src:income-tax", action: "FETCH_GRANTED", detail: { sessionId: body.sessionId, itemIndex: 0, factType: "INCOME", fields: ["assessment_year", "gross_annual_income"] } },
       { actor: "src:address-registry", action: "FETCH_GRANTED", detail: { sessionId: body.sessionId, itemIndex: 1, factType: "ADDRESS", fields: ["city", "state", "pincode"] } },
@@ -89,7 +89,7 @@ describe("fetch sessions and grants", { skip: skipWithoutDb }, () => {
     const res = await grant(body.sessionId, 0);
     assert.equal(res.status, 409);
     assert.equal(res.body.error, "consent_revoked");
-    const audit = await app.env.pools.cm.query("SELECT count(*)::int AS n FROM audit_log WHERE consent_id = $1", [consentId]);
+    const audit = await app.env.pools.cm.query("SELECT count(*)::int AS n FROM audit_log WHERE consent_id = $1 AND action = 'FETCH_GRANTED'", [consentId]);
     assert.equal(audit.rows[0].n, 0);
   });
 

@@ -6,7 +6,15 @@ export type AuditEntry = {
   consentId?: string;
   /** The participant id that acted, or "person". Expiry is recorded as "cm". */
   actor: string;
-  action: "FETCH_GRANTED" | "CONSENT_REVOKED" | "CONSENT_EXPIRED";
+  action:
+    | "SOURCE_LINKED"
+    | "SOURCE_UNLINKED"
+    | "REQUEST_RECEIVED"
+    | "CONSENT_APPROVED"
+    | "CONSENT_REJECTED"
+    | "FETCH_GRANTED"
+    | "CONSENT_REVOKED"
+    | "CONSENT_EXPIRED";
   detail: Record<string, unknown>;
 };
 
