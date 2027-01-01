@@ -53,14 +53,27 @@ export async function verifyChain(db: pg.Pool | pg.PoolClient): Promise<ChainChe
   return broken_at === null ? { ok: true, count: Number(count), head } : { ok: false, brokenAt: broken_at };
 }
 
-/** GET /cm/audit/verify, open to anyone. The answer holds no personal data. */
-export function createAuditRouter(pool: pg.Pool): Router {
+const KEEP_ANSWER_MS = 10_000;
+
+/** GET /cm/audit/verify, open to anyone. The answer holds no personal data and can be 10 seconds old. */
+export function createAuditRouter(pool: pg.Pool, now: () => number): Router {
   const router = express.Router();
-  // Reads the whole log, so callers who arrive during a check share its answer.
-  let running: Promise<ChainCheck> | undefined;
+  // A check reads the whole log. Keeping its answer for a while means asking often can't keep the database busy.
+  let last: { answer: Promise<ChainCheck>; until: number } | undefined;
+
+  function check(): Promise<ChainCheck> {
+    if (last && now() < last.until) return last.answer;
+    const current = { answer: verifyChain(pool), until: Infinity };
+    last = current;
+    current.answer.then(
+      () => (current.until = now() + KEEP_ANSWER_MS),
+      () => (last = undefined), // A failed check isn't kept, so the next caller tries again.
+    );
+    return current.answer;
+  }
+
   router.get("/audit/verify", async (_req, res) => {
-    running ??= verifyChain(pool).finally(() => (running = undefined));
-    const result = await running;
+    const result = await check();
     res.set("cache-control", "no-store").json(result.ok ? result : { ok: false, brokenAt: String(result.brokenAt) });
   });
   return router;

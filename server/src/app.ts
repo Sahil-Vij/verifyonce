@@ -98,7 +98,7 @@ export function createApp({ pools, directory, keys, auth, now = Date.now, extend
   app.use("/cm", createConsentRouter(deps));
   app.use("/cm", createSessionRouter(deps));
   app.use("/cm", createEventsFeedRouter(deps));
-  app.use("/cm", createAuditRouter(pools.cm));
+  app.use("/cm", createAuditRouter(pools.cm, now));
   for (const participant of directory.participants) {
     if (participant.kind === "org") app.use(participant.path, createOrgRouter(deps, participant));
   }
